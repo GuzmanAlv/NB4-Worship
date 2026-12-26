@@ -13,4 +13,5 @@ if ! command -v flutter >/dev/null; then
   export PATH="$PWD/.flutter-sdk/bin:$PATH"
 fi
 flutter pub get
-flutter build web --release
+flutter build web --release --no-web-resources-cdn --no-wasm-dry-run
+sed -i "s/nb4-COMMIT/nb4-$(git rev-parse --short HEAD)/" build/web/offline.js

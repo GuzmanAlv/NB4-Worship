@@ -16,3 +16,4 @@ build/
 work/
 supabase/.temp/
 supabase/.branches/
+*.iml

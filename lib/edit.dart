@@ -1,0 +1,477 @@
+part of 'main.dart';
+
+Widget input(
+  String name,
+  TextEditingController ctl, {
+  int lines = 1,
+  bool hidden = false,
+  ValueChanged<String>? change,
+}) => Padding(
+  padding: const EdgeInsets.only(bottom: 12),
+  child: TextField(
+    controller: ctl,
+    obscureText: hidden,
+    onChanged: change,
+    minLines: lines,
+    maxLines: lines == 1 ? 1 : null,
+    style: lines > 4 ? const TextStyle(fontFamily: 'monospace') : null,
+    decoration: InputDecoration(labelText: name, alignLabelWithHint: true),
+  ),
+);
+Widget pick(
+  String label,
+  String value,
+  List<String> choices,
+  ValueChanged<String> onChange,
+) => Padding(
+  padding: const EdgeInsets.only(bottom: 12),
+  child: DropdownButtonFormField<String>(
+    initialValue: value,
+    isExpanded: true,
+    decoration: InputDecoration(labelText: label),
+    items: choices
+        .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+        .toList(),
+    onChanged: (v) => onChange(v!),
+  ),
+);
+Future<bool> confirm(String text) async =>
+    await showDialog<bool>(
+      context: nav.currentContext!,
+      builder: (c) => AlertDialog(
+        title: Text(text),
+        actions: [
+          TextButton(onPressed: pop, child: const Text('Cancelar')),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Confirmar'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+Future<void> removeRecord(RowData r) async {
+  if (r['kind'] == 'song' &&
+      db.all('event').any((e) => e['items'].contains(r['id']))) {
+    say('Esta canción está en un repertorio. Retírala antes de eliminarla.');
+    return;
+  }
+  if (await confirm('¿Eliminar ${r["title"]}?') &&
+      await db.save([r], remove: true)) {
+    pop();
+  }
+}
+
+void editSong([RowData? old]) {
+  final r = <String, dynamic>{
+    'kind': 'song',
+    'id': uid(),
+    'key': 'C',
+    'meter': '4/4',
+    'state': 'Propuesta',
+    'seconds': 240,
+    'bpm': 90,
+    'category': 'Adoración',
+    ...?old,
+  };
+  final fields = {
+    for (final k in [
+      'title',
+      'artist',
+      'original',
+      'source',
+      'score',
+      'links',
+      'notes',
+      'category',
+      'bpm',
+    ])
+      k: TextEditingController(text: '${r[k] ?? ""}'),
+    'duration': TextEditingController(text: duration(r['seconds'])),
+  };
+  final ctl = fields['score']!;
+  bool preview = false;
+  push(
+    StatefulBuilder(
+      builder: (c, set) {
+        void moveChord(int direction) {
+          final cursor = ctl.selection.baseOffset;
+          final list = RegExp(r'\[[^\]]+\]').allMatches(ctl.text);
+          final m = list
+              .where((m) => m.start <= cursor && m.end >= cursor)
+              .firstOrNull;
+          if (m == null) {
+            say('Coloca el cursor dentro del acorde entre corchetes.');
+            return;
+          }
+          final bare = ctl.text.replaceRange(m.start, m.end, '');
+          final at = m.start + direction;
+          if (at < 0 ||
+              at > bare.length ||
+              '[]\n'.contains(bare[direction < 0 ? at : m.start])) {
+            return;
+          }
+          ctl.text = bare.replaceRange(at, at, m[0]!);
+          ctl.selection = TextSelection.collapsed(offset: at + 1);
+        }
+
+        return page(old == null ? 'Agregar canción' : 'Editar canción', [
+          input('Enlace de Cifra Club o LaCuerda', fields['source']!),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () {
+                final info = fromLink(fields['source']!.text);
+                if (info['title'] == null) {
+                  say('No se reconoció el título en la URL.');
+                  return;
+                }
+                for (final k in ['title', 'artist']) {
+                  fields[k]!.text = info[k]!;
+                }
+                say('Revisa título y artista. Agrega tu propia transcripción.');
+              },
+              icon: const Icon(Icons.link),
+              label: const Text('Completar desde el enlace'),
+            ),
+          ),
+          input('Título', fields['title']!),
+          input('Artista', fields['artist']!),
+          input('Categoría', fields['category']!),
+          pick('Estado', r['state'], states, (v) => r['state'] = v),
+          Row(
+            children: [
+              Expanded(
+                child: pick('Tono original', r['key'], [
+                  for (final k in {...keys, ...sharp}) ...[k, '${k}m'],
+                ], (v) => r['key'] = v),
+              ),
+              gap(),
+              Expanded(
+                child: pick('Compás', r['meter'], [
+                  '2/4',
+                  '3/4',
+                  '4/4',
+                  '6/8',
+                  '12/8',
+                ], (v) => r['meter'] = v),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              Expanded(child: input('BPM', fields['bpm']!)),
+              gap(),
+              Expanded(child: input('Duración · m:ss', fields['duration']!)),
+            ],
+          ),
+          section(
+            'Letra y acordes',
+            action: preview ? 'Editar' : 'Vista previa',
+            onTap: () => set(() => preview = !preview),
+          ),
+          if (preview)
+            score(c, normalizeScore(ctl.text), 0, 19, true)
+          else ...[
+            const Text(
+              'Pega acordes sobre la letra o escribe [G] junto a una sílaba. Usa {Coro} para secciones. Sitúa el cursor en un acorde para moverlo.',
+            ),
+            gap(),
+            input('Transcripción propia o autorizada', ctl, lines: 7),
+            Wrap(
+              children: [
+                IconButton(
+                  tooltip: 'Mover acorde a la izquierda',
+                  onPressed: () => moveChord(-1),
+                  icon: const Icon(Icons.arrow_back),
+                ),
+                IconButton(
+                  tooltip: 'Mover acorde a la derecha',
+                  onPressed: () => moveChord(1),
+                  icon: const Icon(Icons.arrow_forward),
+                ),
+                TextButton(
+                  onPressed: () => ctl.text = normalizeScore(ctl.text),
+                  child: const Text('Reconocer acordes'),
+                ),
+              ],
+            ),
+          ],
+          gap(),
+          input('YouTube o Spotify · original', fields['original']!),
+          input('Otros enlaces · uno por línea', fields['links']!, lines: 2),
+          input('Notas musicales', fields['notes']!, lines: 2),
+          FilledButton(
+            onPressed: () async {
+              final v = fields.map((k, v) => MapEntry(k, v.text.trim()));
+              final bpm = int.tryParse(v['bpm']!);
+              final d = v['duration']!;
+              if (v['title']!.isEmpty ||
+                  v['artist']!.isEmpty ||
+                  bpm == null ||
+                  bpm < 30 ||
+                  bpm > 240 ||
+                  !RegExp(r'^\d{1,3}:[0-5]\d$').hasMatch(d)) {
+                say('Revisa título, artista, BPM (30–240) y duración (m:ss).');
+                return;
+              }
+              if ([
+                v['original']!,
+                v['source']!,
+                ...v['links']!.split('\n'),
+              ].any((s) => s.isNotEmpty && fromLink(s).isEmpty)) {
+                say('Los enlaces deben comenzar con https:// o http://');
+                return;
+              }
+              if (db
+                  .all('song')
+                  .any(
+                    (x) =>
+                        x['id'] != r['id'] &&
+                        fold(x['title']) == fold(v['title']!) &&
+                        fold(x['artist']) == fold(v['artist']!),
+                  )) {
+                say('Ya existe esa canción del mismo artista.');
+                return;
+              }
+              if (await db.save([
+                {
+                  ...r,
+                  ...v,
+                  'score': normalizeScore(v['score']!),
+                  'seconds':
+                      int.parse(d.split(':').first) * 60 +
+                      int.parse(d.split(':').last),
+                  'bpm': bpm,
+                },
+              ])) {
+                pop();
+              }
+            },
+            child: const Text('Guardar canción'),
+          ),
+          if (old != null)
+            TextButton(
+              onPressed: () => removeRecord(old),
+              child: const Text('Eliminar canción'),
+            ),
+        ]);
+      },
+    ),
+  );
+}
+
+Future<String?> chooseDate(BuildContext c, String current) async {
+  final d = await showDatePicker(
+    context: c,
+    initialDate: DateTime.parse(current),
+    firstDate: DateTime(2000),
+    lastDate: DateTime(2100),
+  );
+  return d == null ? null : dayKey(d);
+}
+
+void schedule(DateTime d) {
+  final count = DateTime(d.year, d.month + 1, 0).day;
+  final days = db.agenda(DateTime(d.year, d.month), count);
+  final selected = {for (final e in days) e['id']};
+  final entries = [
+    for (int i = 1; i <= count; i++)
+      for (final slot in slots(DateTime(d.year, d.month, i).weekday))
+        event(dayKey(DateTime(d.year, d.month, i)), slot),
+  ];
+  push(
+    StatefulBuilder(
+      builder: (c, set) => page('Programar ${months[d.month - 1]}', [
+        const Text(
+          'Los sábados son fijos. Marca cada turno que el pastor haya asignado al ministerio.',
+        ),
+        for (final e in entries)
+          CheckboxListTile(
+            title: Text(pretty(e['date'])),
+            subtitle: Text(e['slot'] == 'Sábado' ? 'Fijo' : e['slot']),
+            value: selected.contains(e['id']),
+            onChanged: e['slot'] == 'Sábado'
+                ? null
+                : (v) => set(() {
+                    if (v!) {
+                      selected.add(e['id']);
+                    } else {
+                      selected.remove(e['id']);
+                    }
+                  }),
+          ),
+        FilledButton(
+          onPressed: () async {
+            final del = entries
+                .where(
+                  (e) =>
+                      !selected.contains(e['id']) &&
+                      db.records.containsKey(e['id']),
+                )
+                .toList();
+            if (del.any((e) => db.records[e['id']]!['status'] != 'Pendiente')) {
+              say(
+                'Hay un repertorio vinculado. Conserva ese turno o elimina el evento desde la agenda.',
+              );
+              return;
+            }
+            final add = entries
+                .where(
+                  (e) =>
+                      selected.contains(e['id']) &&
+                      !db.records.containsKey(e['id']),
+                )
+                .toList();
+            if (await db.save(add) && await db.save(del, remove: true)) {
+              pop();
+              say('Agenda actualizada');
+            }
+          },
+          child: const Text('Guardar programación'),
+        ),
+      ]),
+    ),
+  );
+}
+
+void newEvent({RowData? copy}) {
+  editSet(
+    event(today, 'Especial', id: uid(), title: copy?['title'] ?? 'Nuevo culto')
+      ..addAll({'items': copy?['items'] ?? [], 'notes': copy?['notes'] ?? ''}),
+    fresh: true,
+  );
+}
+
+void editSet(RowData src, {bool fresh = false}) {
+  final r = RowData.from(src);
+  final name = TextEditingController(text: r['title']),
+      notes = TextEditingController(text: r['notes'] ?? ''),
+      time = TextEditingController(text: r['time']);
+  final ids = List<String>.from(r['items']),
+      played = Set<String>.from(r['played'] ?? ids);
+  String q = '';
+  push(
+    StatefulBuilder(
+      builder: (c, set) {
+        final songs = db
+            .all('song')
+            .where(
+              (s) =>
+                  !ids.contains(s['id']) &&
+                  fold(
+                    '${s["title"]} ${s["artist"]} ${s["state"]}',
+                  ).contains(fold(q)),
+            );
+        return page('Preparar evento', [
+          input('Nombre', name),
+          if (fresh || r['slot'] == 'Especial' || r['slot'] == 'Ensayo') ...[
+            line(pretty(r['date']), Icons.calendar_month, () async {
+              final date = await chooseDate(c, r['date']);
+              if (date != null) set(() => r['date'] = date);
+            }),
+            pick('Tipo', r['slot'], [
+              'Especial',
+              'Ensayo',
+              'Culto',
+              'Vigilia',
+              'Reunión',
+            ], (v) => r['slot'] = v),
+          ],
+          input('Hora · HH:mm (opcional)', time),
+          input('Lugar e indicaciones', notes, lines: 2),
+          pick('Estado', r['status'], [
+            'Pendiente',
+            'Borrador',
+            'Publicado',
+            'Realizado',
+          ], (v) => set(() => r['status'] = v)),
+          title(total({...r, 'items': ids})),
+          if (r['status'] == 'Realizado')
+            const Text('Marca solo las canciones interpretadas.'),
+          ReorderableListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: ids.length,
+            onReorderItem: (a, b) => set(() => ids.insert(b, ids.removeAt(a))),
+            itemBuilder: (_, i) {
+              final id = ids[i];
+              return ListTile(
+                key: ValueKey(id),
+                contentPadding: const EdgeInsets.only(right: 34),
+                leading: r['status'] == 'Realizado'
+                    ? Checkbox(
+                        value: played.contains(id),
+                        onChanged: (v) => set(() {
+                          if (v!) {
+                            played.add(id);
+                          } else {
+                            played.remove(id);
+                          }
+                        }),
+                      )
+                    : Text('${i + 1}'),
+                title: Text(db.records[id]?['title'] ?? 'Sin canción'),
+                trailing: IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => set(() => ids.removeAt(i)),
+                ),
+              );
+            },
+          ),
+          gap(),
+          FilledButton(
+            onPressed: () async {
+              if (name.text.trim().isEmpty ||
+                  time.text.isNotEmpty &&
+                      !RegExp(
+                        r'^([01]\d|2[0-3]):[0-5]\d$',
+                      ).hasMatch(time.text)) {
+                say('Revisa el nombre y la hora (HH:mm).');
+                return;
+              }
+              if (r['status'] == 'Realizado' &&
+                  r['date'].compareTo(today) > 0) {
+                say('La fecha aún no ha llegado.');
+                return;
+              }
+              if (ids.isNotEmpty && r['status'] == 'Pendiente') {
+                r['status'] = 'Borrador';
+              }
+              if (await db.save([
+                {
+                  ...r,
+                  'title': name.text.trim(),
+                  'notes': notes.text,
+                  'time': time.text,
+                  'items': ids,
+                  'played': ids.where(played.contains).toList(),
+                },
+              ])) {
+                pop();
+              }
+            },
+            child: const Text('Guardar cambios'),
+          ),
+          section('Agregar canciones'),
+          TextField(
+            decoration: const InputDecoration(
+              hintText: 'Buscar título, artista o estado',
+            ),
+            onChanged: (v) => set(() => q = v),
+          ),
+          for (final s in songs)
+            line(
+              s['title'],
+              Icons.add_circle_outline,
+              () => set(() {
+                ids.add(s['id']);
+                played.add(s['id']);
+              }),
+              sub: s['state'],
+            ),
+        ]);
+      },
+    ),
+  );
+}
