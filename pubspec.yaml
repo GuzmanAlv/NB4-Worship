@@ -1,7 +1,7 @@
 name: nb4_worship
 description: "Cancionero y agenda de NB4 Worship"
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
-version: 1.0.1+2
+version: 1.0.2+3
 environment:
   sdk: ^3.12.2
 dependencies:
@@ -10,6 +10,8 @@ dependencies:
   supabase_flutter: ^2.18.6
   shared_preferences: ^2.5.6
   url_launcher: ^6.3.3
+  html: ^0.15.6
+  http: ^1.7.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

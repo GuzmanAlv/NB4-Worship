@@ -213,7 +213,18 @@ class _SongViewState extends State<SongView> {
                   ],
                 ),
                 gap(),
-                if (tab == 0)
+                if (tab == 0 &&
+                    (r['score'] ?? '').toString().trim().isEmpty) ...[
+                  const Text(
+                    'Esta canción aún no tiene letra ni acordes guardados.',
+                  ),
+                  if (fromLink(r['source'] ?? '').isNotEmpty)
+                    TextButton.icon(
+                      onPressed: () => openLink(r['source']),
+                      icon: const Icon(Icons.open_in_new),
+                      label: const Text('Consultar en la fuente'),
+                    ),
+                ] else if (tab == 0)
                   score(c, r['score'], n, size, chords)
                 else if (tab == 1) ...[
                   if (links.isEmpty) const Text('Aún no se agregaron enlaces.'),

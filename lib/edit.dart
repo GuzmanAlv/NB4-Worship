@@ -91,9 +91,91 @@ void editSong([RowData? old]) {
   };
   final ctl = fields['score']!;
   bool preview = false;
+  bool loading = false, authorized = false;
+  String? result;
+  final scoreAnchor = GlobalKey();
   push(
     StatefulBuilder(
       builder: (c, set) {
+        void report(String text) {
+          if (c.mounted) set(() => result = text);
+        }
+
+        Future<void> insert(String text) async {
+          if (!c.mounted) return;
+          if (ctl.text.trim().isNotEmpty &&
+              ctl.text != text &&
+              !await confirm('¿Reemplazar la letra y los acordes actuales?')) {
+            report('Se mantuvo la transcripción anterior.');
+            return;
+          }
+          if (!c.mounted) return;
+          ctl.text = text;
+          set(() {
+            preview = true;
+            result =
+                'Transcripción cargada. Revisa los acordes y el tono original antes de guardar.';
+          });
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            final target = scoreAnchor.currentContext;
+            if (target != null) {
+              Scrollable.ensureVisible(
+                target,
+                duration: const Duration(milliseconds: 260),
+              );
+            }
+          });
+        }
+
+        Future<void> pasteScore() async {
+          try {
+            final data = await Clipboard.getData(Clipboard.kTextPlain);
+            await insert(readTranscription(data?.text ?? ''));
+          } on FormatException catch (e) {
+            report(e.message);
+          } catch (_) {
+            report('Pega el texto directamente en el campo Letra y acordes.');
+          }
+        }
+
+        Future<void> complete() async {
+          final link = fields['source']!.text.trim();
+          final info = fromLink(link);
+          if (info['title'] == null) {
+            report('Usa el enlace de una canción de Cifra Club o LaCuerda.');
+            return;
+          }
+          for (final k in ['title', 'artist']) {
+            fields[k]!.text = info[k]!;
+          }
+          if (!authorized || !canReadScore(Uri.parse(link))) {
+            report(
+              'Título y artista completados. Puedes pegar una transcripción propia o autorizada.',
+            );
+            return;
+          }
+          set(() {
+            loading = true;
+            result = 'Buscando letra y acordes…';
+          });
+          try {
+            final imported = await importScore(Uri.parse(link));
+            if (fields['source']!.text.trim() == link && authorized) {
+              await insert(imported);
+            }
+          } on FormatException catch (e) {
+            report(
+              '${e.message} Se conservaron el título y el artista. Puedes pegar el texto autorizado.',
+            );
+          } catch (_) {
+            report(
+              'No se pudo leer la transcripción. Puedes pegar el texto autorizado.',
+            );
+          } finally {
+            if (c.mounted) set(() => loading = false);
+          }
+        }
+
         void moveChord(int direction) {
           final cursor = ctl.selection.baseOffset;
           final list = RegExp(r'\[[^\]]+\]').allMatches(ctl.text);
@@ -116,145 +198,199 @@ void editSong([RowData? old]) {
         }
 
         return page(old == null ? 'Agregar canción' : 'Editar canción', [
-          input('Enlace de Cifra Club o LaCuerda', fields['source']!),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () {
-                final info = fromLink(fields['source']!.text);
-                if (info['title'] == null) {
-                  say('No se reconoció el título en la URL.');
-                  return;
-                }
-                for (final k in ['title', 'artist']) {
-                  fields[k]!.text = info[k]!;
-                }
-                say('Revisa título y artista. Agrega tu propia transcripción.');
-              },
-              icon: const Icon(Icons.link),
-              label: const Text('Completar desde el enlace'),
-            ),
-          ),
-          input('Título', fields['title']!),
-          input('Artista', fields['artist']!),
-          input('Categoría', fields['category']!),
-          pick('Estado', r['state'], states, (v) => r['state'] = v),
-          Row(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: pick('Tono original', r['key'], [
-                  for (final k in {...keys, ...sharp}) ...[k, '${k}m'],
-                ], (v) => r['key'] = v),
+              input(
+                'Enlace de Cifra Club o LaCuerda',
+                fields['source']!,
+                change: (_) => set(() {
+                  authorized = false;
+                  result = null;
+                }),
               ),
-              gap(),
-              Expanded(
-                child: pick('Compás', r['meter'], [
-                  '2/4',
-                  '3/4',
-                  '4/4',
-                  '6/8',
-                  '12/8',
-                ], (v) => r['meter'] = v),
+              if (canReadScore(
+                Uri.tryParse(fields['source']!.text.trim()) ?? Uri(),
+              ))
+                CheckboxListTile(
+                  value: authorized,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  onChanged: loading ? null : (v) => set(() => authorized = v!),
+                  title: const Text('Incluir letra y acordes'),
+                  subtitle: const Text(
+                    'Tengo permiso para importar y compartir esta transcripción con el ministerio.',
+                  ),
+                ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  TextButton.icon(
+                    onPressed: loading ? null : complete,
+                    icon: const Icon(Icons.link),
+                    label: Text(
+                      authorized
+                          ? 'Importar canción'
+                          : 'Completar título y artista',
+                    ),
+                  ),
+                  if (fromLink(fields['source']!.text)['title'] != null)
+                    TextButton.icon(
+                      onPressed: () => openLink(fields['source']!.text.trim()),
+                      icon: const Icon(Icons.open_in_new),
+                      label: const Text('Abrir fuente'),
+                    ),
+                  TextButton.icon(
+                    onPressed: loading ? null : pasteScore,
+                    icon: const Icon(Icons.content_paste),
+                    label: const Text('Pegar letra y acordes'),
+                  ),
+                ],
               ),
-            ],
-          ),
-          Row(
-            children: [
-              Expanded(child: input('BPM', fields['bpm']!)),
-              gap(),
-              Expanded(child: input('Duración · m:ss', fields['duration']!)),
-            ],
-          ),
-          section(
-            'Letra y acordes',
-            action: preview ? 'Editar' : 'Vista previa',
-            onTap: () => set(() => preview = !preview),
-          ),
-          if (preview)
-            score(c, normalizeScore(ctl.text), 0, 19, true)
-          else ...[
-            const Text(
-              'Pega acordes sobre la letra o escribe [G] junto a una sílaba. Usa {Coro} para secciones. Sitúa el cursor en un acorde para moverlo.',
-            ),
-            gap(),
-            input('Transcripción propia o autorizada', ctl, lines: 7),
-            Wrap(
-              children: [
-                IconButton(
-                  tooltip: 'Mover acorde a la izquierda',
-                  onPressed: () => moveChord(-1),
-                  icon: const Icon(Icons.arrow_back),
+              if (loading) const LinearProgressIndicator(),
+              if (result != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Text(result!, semanticsLabel: result),
                 ),
-                IconButton(
-                  tooltip: 'Mover acorde a la derecha',
-                  onPressed: () => moveChord(1),
-                  icon: const Icon(Icons.arrow_forward),
+              gap(8),
+              input('Título', fields['title']!),
+              input('Artista', fields['artist']!),
+              input('Categoría', fields['category']!),
+              pick('Estado', r['state'], states, (v) => r['state'] = v),
+              Row(
+                children: [
+                  Expanded(
+                    child: pick('Tono original', r['key'], [
+                      for (final k in {...keys, ...sharp}) ...[k, '${k}m'],
+                    ], (v) => r['key'] = v),
+                  ),
+                  gap(),
+                  Expanded(
+                    child: pick('Compás', r['meter'], [
+                      '2/4',
+                      '3/4',
+                      '4/4',
+                      '6/8',
+                      '12/8',
+                    ], (v) => r['meter'] = v),
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  Expanded(child: input('BPM', fields['bpm']!)),
+                  gap(),
+                  Expanded(
+                    child: input('Duración · m:ss', fields['duration']!),
+                  ),
+                ],
+              ),
+              SizedBox(key: scoreAnchor),
+              section(
+                'Letra y acordes',
+                action: preview ? 'Editar' : 'Vista previa',
+                onTap: () => set(() => preview = !preview),
+              ),
+              if (preview)
+                score(c, normalizeScore(ctl.text), 0, 19, true)
+              else ...[
+                const Text(
+                  'Pega acordes sobre la letra o escribe [G] junto a una sílaba. Usa {Coro} para secciones. Sitúa el cursor en un acorde para moverlo.',
                 ),
-                TextButton(
-                  onPressed: () => ctl.text = normalizeScore(ctl.text),
-                  child: const Text('Reconocer acordes'),
+                gap(),
+                input('Transcripción propia o autorizada', ctl, lines: 7),
+                Wrap(
+                  children: [
+                    IconButton(
+                      tooltip: 'Mover acorde a la izquierda',
+                      onPressed: () => moveChord(-1),
+                      icon: const Icon(Icons.arrow_back),
+                    ),
+                    IconButton(
+                      tooltip: 'Mover acorde a la derecha',
+                      onPressed: () => moveChord(1),
+                      icon: const Icon(Icons.arrow_forward),
+                    ),
+                    TextButton(
+                      onPressed: () => ctl.text = normalizeScore(ctl.text),
+                      child: const Text('Reconocer acordes'),
+                    ),
+                  ],
                 ),
               ],
-            ),
-          ],
-          gap(),
-          input('YouTube o Spotify · original', fields['original']!),
-          input('Otros enlaces · uno por línea', fields['links']!, lines: 2),
-          input('Notas musicales', fields['notes']!, lines: 2),
-          FilledButton(
-            onPressed: () async {
-              final v = fields.map((k, v) => MapEntry(k, v.text.trim()));
-              final bpm = int.tryParse(v['bpm']!);
-              final d = v['duration']!;
-              if (v['title']!.isEmpty ||
-                  v['artist']!.isEmpty ||
-                  bpm == null ||
-                  bpm < 30 ||
-                  bpm > 240 ||
-                  !RegExp(r'^\d{1,3}:[0-5]\d$').hasMatch(d)) {
-                say('Revisa título, artista, BPM (30–240) y duración (m:ss).');
-                return;
-              }
-              if ([
-                v['original']!,
-                v['source']!,
-                ...v['links']!.split('\n'),
-              ].any((s) => s.isNotEmpty && fromLink(s).isEmpty)) {
-                say('Los enlaces deben comenzar con https:// o http://');
-                return;
-              }
-              if (db
-                  .all('song')
-                  .any(
-                    (x) =>
-                        x['id'] != r['id'] &&
-                        fold(x['title']) == fold(v['title']!) &&
-                        fold(x['artist']) == fold(v['artist']!),
-                  )) {
-                say('Ya existe esa canción del mismo artista.');
-                return;
-              }
-              if (await db.save([
-                {
-                  ...r,
-                  ...v,
-                  'score': normalizeScore(v['score']!),
-                  'seconds':
-                      int.parse(d.split(':').first) * 60 +
-                      int.parse(d.split(':').last),
-                  'bpm': bpm,
-                },
-              ])) {
-                pop();
-              }
-            },
-            child: const Text('Guardar canción'),
+              gap(),
+              input('YouTube o Spotify · original', fields['original']!),
+              input(
+                'Otros enlaces · uno por línea',
+                fields['links']!,
+                lines: 2,
+              ),
+              input('Notas musicales', fields['notes']!, lines: 2),
+              FilledButton(
+                onPressed: loading
+                    ? null
+                    : () async {
+                        final v = fields.map(
+                          (k, v) => MapEntry(k, v.text.trim()),
+                        );
+                        final bpm = int.tryParse(v['bpm']!);
+                        final d = v['duration']!;
+                        if (v['title']!.isEmpty ||
+                            v['artist']!.isEmpty ||
+                            bpm == null ||
+                            bpm < 30 ||
+                            bpm > 240 ||
+                            !RegExp(r'^\d{1,3}:[0-5]\d$').hasMatch(d)) {
+                          say(
+                            'Revisa título, artista, BPM (30–240) y duración (m:ss).',
+                          );
+                          return;
+                        }
+                        if ([
+                          v['original']!,
+                          v['source']!,
+                          ...v['links']!.split('\n'),
+                        ].any((s) => s.isNotEmpty && fromLink(s).isEmpty)) {
+                          say(
+                            'Los enlaces deben comenzar con https:// o http://',
+                          );
+                          return;
+                        }
+                        if (db
+                            .all('song')
+                            .any(
+                              (x) =>
+                                  x['id'] != r['id'] &&
+                                  fold(x['title']) == fold(v['title']!) &&
+                                  fold(x['artist']) == fold(v['artist']!),
+                            )) {
+                          say('Ya existe esa canción del mismo artista.');
+                          return;
+                        }
+                        if (await db.save([
+                          {
+                            ...r,
+                            ...v,
+                            'score': normalizeScore(v['score']!),
+                            'seconds':
+                                int.parse(d.split(':').first) * 60 +
+                                int.parse(d.split(':').last),
+                            'bpm': bpm,
+                          },
+                        ])) {
+                          pop();
+                        }
+                      },
+                child: const Text('Guardar canción'),
+              ),
+              if (old != null)
+                TextButton(
+                  onPressed: () => removeRecord(old),
+                  child: const Text('Eliminar canción'),
+                ),
+            ],
           ),
-          if (old != null)
-            TextButton(
-              onPressed: () => removeRecord(old),
-              child: const Text('Eliminar canción'),
-            ),
         ]);
       },
     ),

@@ -8,7 +8,9 @@ Al abrir sin sesión se muestra una demostración local. En **Mi cuenta** puedes
 
 En **Agenda → Programar mes** selecciona los martes y los turnos de domingo. Los sábados se generan automáticamente. Abre un evento para preparar el repertorio. Para actualizar las estadísticas, selecciona **Realizado** y marca lo interpretado.
 
-En **Cancionero → +** se puede deducir título y artista de una URL compatible y pegar una transcripción autorizada. Usa [G] delante de la sílaba correspondiente y {Coro} para una sección. La app no descarga transcripciones externas.
+En **Cancionero → +** pega una URL de Cifra Club o LaCuerda para completar título y artista. Para una transcripción autorizada de Cifra Club, marca **Incluir letra y acordes** y pulsa **Importar canción**. Si el sitio permite la lectura directa y publica el texto en un bloque preformateado, aparecerá una vista previa. El sitio puede rechazar el acceso o el navegador puede bloquearlo.
+
+También puedes copiar tu transcripción y pulsar **Pegar letra y acordes**. La app reconoce tanto los acordes encima de la letra como los acordes entre corchetes. Usa [G] delante de la sílaba correspondiente y {Coro} para una sección. Revisa tono, duración, compás y BPM antes de guardar.
 
 ## Desarrollo
 

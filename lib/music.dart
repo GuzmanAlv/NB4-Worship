@@ -19,13 +19,32 @@ String shift(String chord, int n, {bool sharps = false}) {
 }
 
 String normalizeScore(String raw) {
-  final lines = raw.replaceAll('\r', '').replaceAll('\t', '    ').split('\n');
+  final lines = raw
+      .replaceAll('\r\n', '\n')
+      .replaceAll('\r', '\n')
+      .replaceAll('\u00a0', ' ')
+      .replaceAll('\u200b', '')
+      .replaceAll('\t', '    ')
+      .split('\n');
+  final heading = RegExp(
+    r'^\s*\[?(intro(?:ducción)?|coro|estribillo|refrão|pre[- ]?coro|verso|estrofa|puente|interludio|final|primeira parte|segunda parte|solo)(?:\s+\d+)?\]?:?\s*$',
+    caseSensitive: false,
+  );
   final out = <String>[];
+  String cleanChord(String token) =>
+      token.replaceAll('♯', '#').replaceAll('♭', 'b');
   bool chords(String s) =>
       s.trim().isNotEmpty &&
-      s.trim().split(RegExp(r'\s+')).every(chordRx.hasMatch);
+      s
+          .trim()
+          .split(RegExp(r'\s+'))
+          .every((word) => chordRx.hasMatch(cleanChord(word)));
   for (int i = 0; i < lines.length; i++) {
     final line = lines[i].trimRight();
+    if (heading.hasMatch(line)) {
+      out.add('{${line.replaceAll(RegExp(r'[\[\]:]'), '').trim()}}');
+      continue;
+    }
     if (!chords(line)) {
       out.add(line);
       continue;
@@ -36,16 +55,13 @@ String normalizeScore(String raw) {
         !chords(next) &&
         !next.contains('[') &&
         !next.startsWith('{') &&
-        !RegExp(
-          r'^(intro|coro|verso|puente|final)',
-          caseSensitive: false,
-        ).hasMatch(next)) {
+        !heading.hasMatch(next)) {
       lyric = next;
       i++;
     }
     for (final m in RegExp(r'\S+').allMatches(line).toList().reversed) {
       lyric = lyric.padRight(m.start);
-      lyric = lyric.replaceRange(m.start, m.start, '[${m[0]}]');
+      lyric = lyric.replaceRange(m.start, m.start, '[${cleanChord(m[0]!)}]');
     }
     out.add(lyric);
   }
