@@ -1,46 +1,69 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
   <base href="$FLUTTER_BASE_HREF">
-
-  <meta charset="UTF-8">
-  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0c100f">
   <meta name="description" content="Ministerio de Alabanza · Nazareno Barrio 4">
-
-  <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="NB4 Worship">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
-
-  <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
-
+  <link rel="icon" href="favicon.png">
   <title>NB4 Worship</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    body{background:#0c100f;margin:0}
+    #startup{position:fixed;inset:0;z-index:2147483647;display:grid;place-content:center;text-align:center;justify-items:center;color:#fff;background:radial-gradient(ellipse at 50% 32%,#0e3528,#0c100f 63%);font:16px system-ui,sans-serif;padding:24px}
+    #startup h1{font-size:34px;letter-spacing:-1.6px;margin:18px 0 4px}
+    #startup p{line-height:1.5;color:#cee0d8;max-width:350px}
+    #startup button{color:#061610;font:600 16px system-ui;background:#28e79b;border:0;border-radius:32px;padding:14px 26px;cursor:pointer}
+    #startup a{color:#28e79b;display:block;margin-top:22px}
+    #startup i{width:7px;height:32px;border-radius:6px;background:#28e79b;display:inline-block;margin:0 3px;animation:beat .8s ease-in-out infinite alternate}
+    #startup i:nth-child(2n){height:50px;animation-delay:-.5s}
+    #startup i:nth-child(3){height:66px;animation-delay:-.2s}
+    @keyframes beat{to{transform:scaleY(.45)}}
+    @media(prefers-reduced-motion:reduce){#startup i{animation:none}}
+  </style>
 </head>
-<body style="background:#0c100f">
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+<body>
+  <section id="startup" role="status">
+    <div aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <h1>NB4 Worship</h1>
+    <p id="status">Abriendo el cancionero…</p>
+    <div id="help" hidden><button id="retry">Reintentar</button><a href="/descargar/">Descargar para Android</a></div>
+    <noscript>Activa JavaScript para usar la aplicación.</noscript>
+  </section>
+  <script>
+    const splash = document.getElementById('startup');
+    const message = document.getElementById('status');
+    const help = document.getElementById('help');
+    const timer = setTimeout(() => {
+      message.textContent = 'La primera carga puede tardar. Seguimos intentando abrir la aplicación.';
+      help.hidden = false;
+    }, 12000);
+    window.nb4LoadError = () => {
+      clearTimeout(timer);
+      message.textContent = 'No se pudo iniciar la aplicación. Comprueba tu conexión y vuelve a intentarlo.';
+      help.hidden = false;
+    };
+    document.getElementById('retry').onclick = async () => {
+      try {
+        const reg = await navigator.serviceWorker?.getRegistration();
+        if(reg) await reg.update();
+      } catch (_) {}
+      location.reload();
+    };
+    addEventListener('flutter-first-frame', () => {
+      clearTimeout(timer);
+      splash.remove();
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('offline.js', {updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).then(reg=>reg.active?.postMessage({type:'ready',chromium:performance.getEntriesByType('resource').some(r=>r.name.includes('/canvaskit/chromium/'))})).catch(console.warn);
+    }, {once:true});
+    addEventListener('error', e => {
+      if (e.target?.tagName==='SCRIPT' || e.error) window.nb4LoadError();
+    },true);
+    addEventListener('unhandledrejection', window.nb4LoadError);
+  </script>
   <script src="flutter_bootstrap.js" async></script>
-<script>if ('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('offline.js');</script></body>
+</body>
 </html>

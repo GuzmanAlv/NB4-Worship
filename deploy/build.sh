@@ -15,3 +15,4 @@ fi
 flutter pub get
 flutter build web --release --no-web-resources-cdn --no-wasm-dry-run
 sed -i "s/nb4-COMMIT/nb4-$(git rev-parse --short HEAD)/" build/web/offline.js
+cp build/web/offline.js build/web/flutter_service_worker.js

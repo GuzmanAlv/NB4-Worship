@@ -20,3 +20,9 @@ flutter:
   assets:
     - assets/branding/
     - assets/audio/
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/roboto-regular.ttf
+        - asset: assets/fonts/roboto-bold.ttf
+          weight: 700

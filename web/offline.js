@@ -1,22 +1,38 @@
 const version = 'nb4-COMMIT';
-self.addEventListener('install', e => e.waitUntil((async () => {
- const cache = await caches.open(version);
- await cache.addAll(['./','./index.html','./flutter_bootstrap.js','./main.dart.js','./manifest.json','./assets/AssetManifest.bin.json','./assets/FontManifest.json','./assets/fonts/MaterialIcons-Regular.otf','./assets/assets/branding/cover.png','./assets/assets/branding/nb4_worship.png','./assets/assets/audio/880.wav','./assets/assets/audio/1320.wav','./canvaskit/chromium/canvaskit.js','./canvaskit/chromium/canvaskit.wasm','./canvaskit/canvaskit.js','./canvaskit/canvaskit.wasm']);
- await self.skipWaiting();
-})()));
-self.addEventListener('activate', e=>e.waitUntil((async()=>{
- for (const key of await caches.keys()) if(key.startsWith('nb4-')&&key!==version) await caches.delete(key);
- await clients.claim();
-})()));
-self.addEventListener('fetch', e=>{
- const u=new URL(e.request.url);
- if(e.request.method!=='GET'||u.origin!==location.origin||e.request.headers.has('range'))return;
- e.respondWith((async()=>{
-  const cache=await caches.open(version);
-  const hit=await cache.match(e.request,{ignoreSearch:true});
-  if(hit) return hit;
-  const res=await fetch(e.request);
-  if(res.ok&&res.status===200)await cache.put(e.request,res.clone());
-  return res;
- })());
+const base = ['/', '/flutter_bootstrap.js','/main.dart.js','/manifest.json','/assets/AssetManifest.bin.json','/assets/FontManifest.json','/assets/fonts/MaterialIcons-Regular.otf','/assets/assets/branding/cover.png','/assets/assets/branding/nb4_worship.png','/assets/assets/audio/880.wav','/assets/assets/audio/1320.wav','/assets/assets/fonts/roboto-regular.ttf','/assets/assets/fonts/roboto-bold.ttf'];
+self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
+self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+// Populate offline resources only after the first frame. Never navigate a client.
+self.addEventListener('message', event => {
+  if(event.data?.type !== 'ready') return;
+  event.waitUntil((async()=>{
+    const cache=await caches.open(version);
+    const dir=event.data.chromium?'/canvaskit/chromium/':'/canvaskit/';
+    const paths=[...base,dir+'canvaskit.js',dir+'canvaskit.wasm'];
+    const missing=[];
+    for (const path of paths) if(!await cache.match(path)) missing.push(path);
+    if(missing.length) await cache.addAll(missing.map(p=>new Request(p,{cache:'force-cache'})));
+    for(const key of await caches.keys()) if(key.startsWith('nb4-')&&key!==version) await caches.delete(key);
+  })());
+});
+self.addEventListener('fetch', event => {
+  const req=event.request, url=new URL(req.url);
+  if(req.method!=='GET'||url.origin!==location.origin||req.headers.has('range'))return;
+  if(!base.includes(url.pathname)&&!url.pathname.startsWith('/canvaskit/'))return;
+  event.respondWith((async()=>{
+    const cache=await caches.open(version);
+    const cached=await cache.match(req,{ignoreSearch:true});
+    if(cached) return cached;
+    try {
+      const res=await fetch(req);
+      if(res.ok && res.status===200 && (url.pathname==='/'||!res.headers.get('content-type')?.includes('text/html'))) {
+        try {await cache.put(req,res.clone());} catch(_) {}
+      }
+      return res;
+    } catch(e) {
+      const fallback=await caches.match(req,{ignoreSearch:true});
+      if(fallback)return fallback;
+      throw e;
+    }
+  })());
 });
