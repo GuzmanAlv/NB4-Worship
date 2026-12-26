@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:audioplayers/audioplayers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -270,6 +269,7 @@ class _ShellState extends State<Shell> {
                                     ? title(labels[tab], 30)
                                     : FittedBox(
                                         fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
                                         child: title('NB4 Worship', 19),
                                       ),
                               ),
@@ -280,9 +280,12 @@ class _ShellState extends State<Shell> {
                                   Icons.notifications_none_rounded,
                                 ),
                               ),
-                              Flexible(
-                                flex: 1,
-                                fit: FlexFit.loose,
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: wide
+                                      ? 240
+                                      : MediaQuery.sizeOf(c).width * .45,
+                                ),
                                 child: account,
                               ),
                             ],

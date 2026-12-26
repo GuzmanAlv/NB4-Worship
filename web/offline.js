@@ -1,5 +1,5 @@
 const version = 'nb4-COMMIT';
-const base = ['/', '/flutter_bootstrap.js','/main.dart.js','/manifest.json','/assets/AssetManifest.bin.json','/assets/FontManifest.json','/assets/fonts/MaterialIcons-Regular.otf','/assets/assets/branding/cover.png','/assets/assets/branding/nb4_worship.png','/assets/assets/audio/880.wav','/assets/assets/audio/1320.wav','/assets/assets/fonts/roboto-regular.ttf','/assets/assets/fonts/roboto-bold.ttf'];
+const base = ['/', '/flutter_bootstrap.js','/main.dart.js','/manifest.json','/assets/AssetManifest.bin.json','/assets/FontManifest.json','/assets/fonts/MaterialIcons-Regular.otf','/assets/assets/branding/cover.png','/assets/assets/branding/nb4_worship.png','/assets/assets/fonts/roboto-regular.ttf','/assets/assets/fonts/roboto-bold.ttf'];
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 // Populate offline resources only after the first frame. Never navigate a client.

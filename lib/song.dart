@@ -100,7 +100,20 @@ class _SongViewState extends State<SongView> {
               padding: const EdgeInsets.fromLTRB(18, 4, 18, 60),
               children: [
                 title(r['title'], 28),
-                Text('${r["artist"]}  ·  ${duration(r["seconds"])}'),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  children: [
+                    Text('${r["artist"]}  ·  ${duration(r["seconds"])}'),
+                    Text(
+                      '${r["bpm"]} BPM',
+                      style: TextStyle(
+                        color: accent(c),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
                 gap(),
                 box(
                   c,
@@ -177,7 +190,6 @@ class _SongViewState extends State<SongView> {
                           ),
                         ],
                       ),
-                      Beat(r, key: ValueKey('$id-${r["bpm"]}-${r["meter"]}')),
                     ],
                   ),
                 ),
@@ -298,144 +310,4 @@ Widget score(BuildContext c, String raw, int n, double size, bool show) {
     );
   }
   return Column(crossAxisAlignment: CrossAxisAlignment.start, children: result);
-}
-
-class Beat extends StatefulWidget {
-  final RowData r;
-  const Beat(this.r, {super.key});
-  @override
-  State<Beat> createState() => _BeatState();
-}
-
-class _BeatState extends State<Beat> {
-  late int bpm = widget.r['bpm'],
-      meter = int.parse(widget.r['meter'].split('/').first);
-  final players = [AudioPlayer(), AudioPlayer()];
-  Timer? timer;
-  int step = -1;
-  DateTime? last;
-  double volume = .6;
-  @override
-  void initState() {
-    super.initState();
-    for (final p in players) {
-      p.setReleaseMode(ReleaseMode.stop);
-    }
-  }
-
-  void tick() {
-    if (!mounted) return;
-    setState(() => step = (step + 1) % meter);
-    players[step == 0 ? 0 : 1]
-        .play(
-          AssetSource('audio/${step == 0 ? 1320 : 880}.wav'),
-          volume: volume,
-        )
-        .catchError((Object error) {
-          stop();
-          say('El navegador no permitió reproducir el sonido.');
-        });
-  }
-
-  void start() {
-    timer?.cancel();
-    step = -1;
-    timer = Timer.periodic(
-      Duration(microseconds: 60000000 ~/ bpm),
-      (_) => tick(),
-    );
-    tick();
-  }
-
-  void stop() {
-    timer?.cancel();
-    timer = null;
-    if (mounted) setState(() => step = -1);
-  }
-
-  void tempo(int b) {
-    setState(() => bpm = b.clamp(30, 240));
-    if (timer != null) start();
-  }
-
-  @override
-  void dispose() {
-    timer?.cancel();
-    for (final p in players) {
-      p.dispose();
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext c) => Column(
-    children: [
-      Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          IconButton.filled(
-            tooltip: timer == null ? 'Iniciar metrónomo' : 'Detener metrónomo',
-            onPressed: timer == null ? start : stop,
-            icon: Icon(timer == null ? Icons.play_arrow : Icons.stop),
-          ),
-          IconButton(
-            onPressed: () => tempo(bpm - 1),
-            icon: const Icon(Icons.remove),
-          ),
-          Text('$bpm BPM'),
-          IconButton(
-            onPressed: () => tempo(bpm + 1),
-            icon: const Icon(Icons.add),
-          ),
-          TextButton(
-            onPressed: () {
-              final t = now;
-              final ms = t.difference(last ?? t).inMilliseconds;
-              if (ms >= 250 && ms <= 2000) tempo((60000 / ms).round());
-              last = t;
-            },
-            child: const Text('Tap'),
-          ),
-        ],
-      ),
-      Row(
-        children: [
-          DropdownButton<int>(
-            value: meter,
-            items: [
-              for (final i in [2, 3, 4, 6, 12])
-                DropdownMenuItem(value: i, child: Text('$i/${i > 4 ? 8 : 4}')),
-            ],
-            onChanged: (v) => setState(() => meter = v!),
-          ),
-          gap(8),
-          Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                for (int i = 0; i < meter; i++)
-                  Expanded(
-                    child: Container(
-                      height: 7,
-                      margin: const EdgeInsets.all(1),
-                      color: step == i
-                          ? accent(c)
-                          : muted.withValues(alpha: .3),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          gap(6),
-          const Icon(Icons.volume_down, size: 18),
-          Expanded(
-            child: Slider(
-              value: volume,
-              onChanged: (v) => setState(() => volume = v),
-            ),
-          ),
-        ],
-      ),
-    ],
-  );
 }

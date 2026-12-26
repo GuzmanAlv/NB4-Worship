@@ -38,16 +38,32 @@ void main() {
       await t.pumpWidget(const Worship());
       await t.pumpAndSettle();
       expect(find.text('Ver repertorio'), findsOneWidget);
+      final account = t.getRect(find.byType(ActionChip));
+      final bell = t.getRect(
+        find.widgetWithIcon(IconButton, Icons.notifications_none_rounded),
+      );
+      expect(
+        account.right,
+        closeTo(size.width - (size.width >= 930 ? 34 : 16), 1),
+      );
+      expect(bell.right, closeTo(account.left, 1));
       await t.tap(find.text('Un canto nuevo').first);
       await t.pumpAndSettle();
       expect(find.text('Tono original'), findsOneWidget);
+      expect(find.text('112 BPM'), findsOneWidget);
+      expect(find.text('Tap'), findsNothing);
+      expect(find.byType(Slider), findsNothing);
+      expect(find.byTooltip('Iniciar metrónomo'), findsNothing);
+      expect(find.text('Acordes'), findsOneWidget);
       await t.tap(find.byTooltip('Subir semitono'));
       await t.pumpAndSettle();
       expect(find.text('Ab'), findsOneWidget);
+      expect(find.text('112 BPM'), findsOneWidget);
       expect(db.records['s0']!['key'], 'G');
       await t.tap(find.text('Siguiente'));
       await t.pumpAndSettle();
       expect(find.text('En tu presencia'), findsOneWidget);
+      expect(find.text('72 BPM'), findsOneWidget);
       await t.pageBack();
       await t.pumpAndSettle();
       await t.tap(find.text('Agenda'));
