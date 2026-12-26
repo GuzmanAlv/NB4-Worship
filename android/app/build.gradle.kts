@@ -25,11 +25,17 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("distribution") {
+            storeFile = rootProject.file("nb4-release.jks")
+            storePassword = System.getenv("NB4_SIGN_PASSWORD")
+            keyAlias = "nb4"
+            keyPassword = System.getenv("NB4_SIGN_PASSWORD")
+        }
+    }
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("distribution")
         }
     }
 }

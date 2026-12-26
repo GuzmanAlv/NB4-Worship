@@ -5,6 +5,7 @@ config.local.json
 *.pem
 *.key
 *.jks
+android/nb4-signing.xml
 *.keystore
 key.properties
 .dart_tool/
