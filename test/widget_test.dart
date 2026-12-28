@@ -1,3 +1,4 @@
+import 'fixtures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -57,7 +58,11 @@ void main() {
       expect(find.text('Acordes'), findsOneWidget);
       await t.tap(find.byTooltip('Subir semitono'));
       await t.pumpAndSettle();
-      expect(find.text('Ab'), findsOneWidget);
+      expect(
+        t.widget<Text>(find.byKey(const ValueKey('tonalidad'))).data,
+        'Ab',
+      );
+      expect(find.text('Ab'), findsWidgets);
       expect(find.text('112 BPM'), findsOneWidget);
       expect(db.records['s0']!['key'], 'G');
       await t.tap(find.text('Siguiente'));

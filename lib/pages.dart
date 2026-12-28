@@ -16,6 +16,17 @@ Widget section(String name, {String? action, VoidCallback? onTap}) => Padding(
     ],
   ),
 );
+Widget cover(String id, {double width = 64}) => ClipRRect(
+  borderRadius: BorderRadius.circular(9),
+  child: Image.network(
+    'https://i.ytimg.com/vi/$id/mqdefault.jpg',
+    width: width,
+    height: width * .65,
+    fit: BoxFit.cover,
+    webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+    errorBuilder: (_, _, _) => const Icon(Icons.music_note_rounded),
+  ),
+);
 Widget songTile(BuildContext c, RowData r, {RowData? set, int? index}) {
   final i = states.indexOf(r['state']);
   final color = [
@@ -26,7 +37,9 @@ Widget songTile(BuildContext c, RowData r, {RowData? set, int? index}) {
   return ListTile(
     contentPadding: const EdgeInsets.symmetric(horizontal: 4),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-    leading: index != null
+    leading: videoId(r['original']) != null
+        ? cover(videoId(r['original'])!)
+        : index != null
         ? Text(
             '${index + 1}'.padLeft(2, '0'),
             style: const TextStyle(color: muted, fontSize: 15),
@@ -36,7 +49,9 @@ Widget songTile(BuildContext c, RowData r, {RowData? set, int? index}) {
             child: Icon(Icons.music_note_rounded, color: color),
           ),
     title: Text(
-      r['title'],
+      index == null || videoId(r['original']) == null
+          ? r['title']
+          : '${index + 1}. ${r["title"]}',
       style: const TextStyle(fontWeight: FontWeight.w700),
     ),
     subtitle: Text(
@@ -428,7 +443,10 @@ class Sets extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final rows =
-        db.all('event').where((r) => r['status'] != 'Pendiente').toList()
+        db
+            .all('event')
+            .where((r) => r['linked'] == null && r['status'] != 'Pendiente')
+            .toList()
           ..sort((a, b) => b['date'].compareTo(a['date']));
     return ListView(
       children: [
@@ -490,14 +508,19 @@ void setPage(RowData initial) => push(
       gap(),
       if (db.admin) ...[
         FilledButton(
-          onPressed: () => editSet(e),
+          onPressed: () => editSet(db.records[e['linked']] ?? e),
           child: const Text('Editar repertorio'),
         ),
         TextButton(
           onPressed: () => newEvent(copy: e),
           child: const Text('Duplicar para otra fecha'),
         ),
-        if (e['slot'] != 'Sábado')
+        if (e['linked'] != null)
+          TextButton(
+            onPressed: () => reschedule(c, e),
+            child: const Text('Reprogramar ensayo'),
+          ),
+        if (e['linked'] == null && e['slot'] != 'Sábado')
           TextButton(
             onPressed: () => removeRecord(e),
             child: const Text('Eliminar evento'),
@@ -627,20 +650,17 @@ void editPost(String kind, [RowData? old]) {
 
 Widget more(BuildContext c) => ListView(
   children: [
-    if (db.demo)
-      box(
-        c,
-        const Text(
-          'Demostración local · Los cambios se quedan en este dispositivo. Inicia sesión para acceder al ministerio.',
-        ),
-      ),
     line(
       'Mi cuenta',
       Icons.account_circle_outlined,
       accountPage,
-      sub: db.admin ? 'Administrador' : 'Integrante',
+      sub: db.guest
+          ? 'Acceso público'
+          : db.admin
+          ? 'Administrador'
+          : 'Integrante',
     ),
-    for (final kind in ['member', 'notice'])
+    for (final kind in [if (!db.guest) 'member', 'notice'])
       line(
         names[kind]!,
         kind == 'member' ? Icons.people_alt_outlined : Icons.campaign_outlined,
@@ -693,7 +713,7 @@ Widget more(BuildContext c) => ListView(
         ),
       ),
     section('Área espiritual'),
-    for (final k in ['verse', 'faith', 'prayer'])
+    for (final k in ['verse', 'faith', if (!db.guest) 'prayer'])
       line(names[k]!, Icons.menu_book_outlined, () => posts(k)),
     section('Preferencias'),
     SwitchListTile(
@@ -712,7 +732,26 @@ Widget more(BuildContext c) => ListView(
         db.changed();
       },
     ),
-    if (!db.demo) line('Sincronizar ahora', Icons.sync, db.refresh),
+    SwitchListTile(
+      title: const Text('Recordatorios'),
+      subtitle: const Text(
+        'Dos horas antes de cada ensayo y culto. En iPhone, abre la web desde la pantalla de inicio.',
+      ),
+      value: prefs.getBool('reminders') ?? false,
+      onChanged: (enabled) async {
+        final result = await reminders(enabled);
+        if (result == 'ok') {
+          await prefs.setBool('reminders', enabled);
+          db.changed();
+          say(
+            enabled ? 'Recordatorios activados' : 'Recordatorios desactivados',
+          );
+        } else {
+          say(result);
+        }
+      },
+    ),
+    line('Sincronizar ahora', Icons.sync, db.refresh),
     gap(50),
   ],
 );
@@ -730,7 +769,7 @@ void accountPage() {
             ),
           ),
           gap(),
-          if (db.demo) ...[
+          if (db.guest) ...[
             title('Acceso al ministerio'),
             gap(),
             input('Correo electrónico', email),
@@ -755,19 +794,6 @@ void accountPage() {
                       }
                     },
               child: Text(busy ? 'Conectando…' : 'Iniciar sesión'),
-            ),
-            section('Demostración local'),
-            SwitchListTile(
-              title: const Text('Probar como administrador'),
-              subtitle: const Text(
-                'Solo modifica ejemplos de este dispositivo.',
-              ),
-              value: db.admin,
-              onChanged: (v) async {
-                await prefs.setBool('demoAdmin', v);
-                db.admin = v;
-                db.changed();
-              },
             ),
           ] else ...[
             title(db.name),

@@ -1,0 +1,30 @@
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+
+Future<int?> readLength(String id) async {
+  try {
+    final page = await http
+        .get(
+          Uri.https('www.youtube.com', '/watch', {'v': id}),
+          headers: {'Accept-Language': 'es'},
+        )
+        .timeout(const Duration(seconds: 10));
+    final value = RegExp(
+      r'"lengthSeconds"\s*:\s*"(\d+)"',
+    ).firstMatch(page.body);
+    return int.tryParse(value?[1] ?? '');
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<String> reminders(bool enabled) async {
+  try {
+    return await const MethodChannel(
+          'nb4/reminders',
+        ).invokeMethod<String>('set', enabled) ??
+        'Permiso no disponible';
+  } catch (_) {
+    return 'Usa la web desde la pantalla de inicio para activar los avisos.';
+  }
+}

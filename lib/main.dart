@@ -6,8 +6,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'music.dart';
+import 'video.dart';
+import 'device.dart' if (dart.library.js_interop) 'browser.dart';
 import 'score_import.dart';
 part 'store.dart';
+part 'program.dart';
 part 'pages.dart';
 part 'song.dart';
 part 'edit.dart';
@@ -174,16 +177,17 @@ class _ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) => reactive((c) {
     final wide = MediaQuery.sizeOf(c).width >= 930;
-    final name = db.demo ? 'Demostración' : db.name;
+    final name = db.guest
+        ? 'Iniciar sesión'
+        : db.admin
+        ? 'Administrador'
+        : db.name;
     final account = ActionChip(
       avatar: Icon(
-        db.demo ? Icons.person_outline : Icons.account_circle_outlined,
+        db.guest ? Icons.person_outline : Icons.account_circle_outlined,
         size: 18,
       ),
-      label: Text(
-        db.demo ? 'Demo · ${db.admin ? "Admin" : "Integrante"}' : name,
-        overflow: TextOverflow.ellipsis,
-      ),
+      label: Text(name, overflow: TextOverflow.ellipsis),
       onPressed: accountPage,
     );
     final brand = Row(
@@ -249,7 +253,11 @@ class _ShellState extends State<Shell> {
                       'Mi cuenta',
                       Icons.person_outline,
                       accountPage,
-                      sub: db.admin ? 'Administrador' : 'Integrante',
+                      sub: db.guest
+                          ? 'Acceso público'
+                          : db.admin
+                          ? 'Administrador'
+                          : 'Integrante',
                     ),
                   ],
                 ),

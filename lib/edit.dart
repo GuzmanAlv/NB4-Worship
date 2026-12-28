@@ -57,7 +57,9 @@ Future<void> removeRecord(RowData r) async {
     return;
   }
   if (await confirm('¿Eliminar ${r["title"]}?') &&
-      await db.save([r], remove: true)) {
+      (r['kind'] == 'event'
+          ? await db.program([], [r])
+          : await db.save([r], remove: true))) {
     pop();
   }
 }
@@ -91,6 +93,10 @@ void editSong([RowData? old]) {
   };
   final ctl = fields['score']!;
   bool preview = false;
+  String? measured, requested;
+  int? seconds;
+  String? videoMessage;
+
   bool loading = false, authorized = false;
   String? result;
   final scoreAnchor = GlobalKey();
@@ -320,7 +326,40 @@ void editSong([RowData? old]) {
                 ),
               ],
               gap(),
-              input('YouTube o Spotify · original', fields['original']!),
+              input(
+                'YouTube o Spotify · original',
+                fields['original']!,
+                change: (value) async {
+                  final id = videoId(value);
+                  set(() {
+                    requested = id;
+                    measured = null;
+                    seconds = null;
+                    videoMessage = id == null ? null : 'Consultando duración…';
+                  });
+                  if (id == null) return;
+                  final valueSeconds = await videoDuration(id);
+                  if (!c.mounted || requested != id) return;
+                  set(() {
+                    measured = id;
+                    seconds = valueSeconds;
+                    if (seconds != null) {
+                      fields['duration']!.text = duration(seconds!);
+                    }
+                    videoMessage = seconds == null
+                        ? 'No se pudo comprobar la duración. Revísala manualmente.'
+                        : 'Duración de YouTube · ${duration(seconds!)}';
+                  });
+                },
+              ),
+              if (videoId(fields['original']!.text) case final String vid)
+                Row(
+                  children: [
+                    cover(vid, width: 90),
+                    gap(10),
+                    Expanded(child: Text(videoMessage ?? 'YouTube')),
+                  ],
+                ),
               input(
                 'Otros enlaces · uno por línea',
                 fields['links']!,
@@ -335,7 +374,33 @@ void editSong([RowData? old]) {
                           (k, v) => MapEntry(k, v.text.trim()),
                         );
                         final bpm = int.tryParse(v['bpm']!);
-                        final d = v['duration']!;
+                        final vid = videoId(v['original']);
+                        if (vid != null &&
+                            requested == vid &&
+                            measured != vid) {
+                          say('Espera a que se consulte la duración.');
+                          return;
+                        }
+                        if (vid != null && measured != vid) {
+                          set(() => loading = true);
+                          final fetched = await videoDuration(vid);
+                          if (!c.mounted) return;
+                          set(() => loading = false);
+                          if (vid != videoId(fields['original']!.text)) return;
+                          measured = vid;
+                          seconds = fetched;
+                          if (fetched == null) {
+                            say(
+                              'Verifica la duración manualmente y vuelve a guardar.',
+                            );
+                            return;
+                          }
+                          fields['duration']!.text = duration(fetched);
+                        }
+                        final d = vid != null && seconds != null
+                            ? duration(seconds!)
+                            : v['duration']!;
+                        v['duration'] = d;
                         if (v['title']!.isEmpty ||
                             v['artist']!.isEmpty ||
                             bpm == null ||
@@ -420,12 +485,12 @@ void schedule(DateTime d) {
     StatefulBuilder(
       builder: (c, set) => page('Programar ${months[d.month - 1]}', [
         const Text(
-          'Los sábados son fijos. Marca cada turno que el pastor haya asignado al ministerio.',
+          'Los sábados son fijos. Los ensayos se crean al guardar. El martes y el domingo AM de la misma semana comparten repertorio.',
         ),
         for (final e in entries)
           CheckboxListTile(
             title: Text(pretty(e['date'])),
-            subtitle: Text(e['slot'] == 'Sábado' ? 'Fijo' : e['slot']),
+            subtitle: Text('${e["slot"]} · ${e["time"]}'),
             value: selected.contains(e['id']),
             onChanged: e['slot'] == 'Sábado'
                 ? null
@@ -459,7 +524,7 @@ void schedule(DateTime d) {
                       !db.records.containsKey(e['id']),
                 )
                 .toList();
-            if (await db.save(add) && await db.save(del, remove: true)) {
+            if (await db.program(add, del)) {
               pop();
               say('Agenda actualizada');
             }
@@ -522,6 +587,10 @@ void editSet(RowData src, {bool fresh = false}) {
             'Publicado',
             'Realizado',
           ], (v) => set(() => r['status'] = v)),
+          if (sharedMonday(r) != null)
+            const Text(
+              'Martes y domingo por la mañana comparten las canciones y la publicación de esta semana.',
+            ),
           title(total({...r, 'items': ids})),
           if (r['status'] == 'Realizado')
             const Text('Marca solo las canciones interpretadas.'),
@@ -574,7 +643,7 @@ void editSet(RowData src, {bool fresh = false}) {
               if (ids.isNotEmpty && r['status'] == 'Pendiente') {
                 r['status'] = 'Borrador';
               }
-              if (await db.save([
+              if (await db.program([
                 {
                   ...r,
                   'title': name.text.trim(),

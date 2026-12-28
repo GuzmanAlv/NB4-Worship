@@ -18,3 +18,5 @@ work/
 supabase/.temp/
 supabase/.branches/
 *.iml
+
+android/.kotlin/

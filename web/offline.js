@@ -1,5 +1,5 @@
 const version = 'nb4-COMMIT';
-const base = ['/', '/flutter_bootstrap.js','/main.dart.js','/manifest.json','/assets/AssetManifest.bin.json','/assets/FontManifest.json','/assets/fonts/MaterialIcons-Regular.otf','/assets/assets/branding/cover.png','/assets/assets/branding/nb4_worship.png','/assets/assets/fonts/roboto-regular.ttf','/assets/assets/fonts/roboto-bold.ttf'];
+const base = ['/ministry.js','/', '/flutter_bootstrap.js','/main.dart.js','/manifest.json','/assets/AssetManifest.bin.json','/assets/FontManifest.json','/assets/fonts/MaterialIcons-Regular.otf','/assets/assets/branding/cover.png','/assets/assets/branding/nb4_worship.png','/assets/assets/fonts/roboto-regular.ttf','/assets/assets/fonts/roboto-bold.ttf'];
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 // Populate offline resources only after the first frame. Never navigate a client.
@@ -35,4 +35,13 @@ self.addEventListener('fetch', event => {
       throw e;
     }
   })());
+});
+
+self.addEventListener('push',event=>{
+ const {id,title,body}=event.data.json();
+ event.waitUntil(self.registration.showNotification(title,{body,tag:id,icon:'/icons/Icon-192.png',vibrate:[200,100,200]}));
+});
+self.addEventListener('notificationclick',event=>{
+ event.notification.close();
+ event.waitUntil(self.clients.openWindow('/'));
 });

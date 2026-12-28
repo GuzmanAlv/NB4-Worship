@@ -1,7 +1,20 @@
 part of 'main.dart';
 
 String uid() => DateTime.now().microsecondsSinceEpoch.toString();
-DateTime get now => DateTime.now();
+DateTime get now {
+  final d = DateTime.now().toUtc().subtract(const Duration(hours: 5));
+  return DateTime(
+    d.year,
+    d.month,
+    d.day,
+    d.hour,
+    d.minute,
+    d.second,
+    d.millisecond,
+    d.microsecond,
+  );
+}
+
 String get today => dayKey(now);
 RowData event(
   String date,
@@ -15,87 +28,18 @@ RowData event(
   'title': title ?? (slot == 'Sábado' ? 'Culto de sábado' : 'Culto · $slot'),
   'slot': slot,
   'date': date,
-  'time': time,
+  'time': time.isEmpty ? slotTime(date, slot) : time,
   'items': [],
   'status': 'Pendiente',
 };
-List<RowData> sample() {
-  final sat = now.add(Duration(days: (6 - now.weekday) % 7));
-  final d = dayKey(sat);
-  final songs = <RowData>[];
-  const names = [
-    'Un canto nuevo',
-    'En tu presencia',
-    'Luz del amanecer',
-    'Nuestra esperanza',
-    'Siempre fiel',
-    'Una sola voz',
-  ];
-  const verses = [
-    'Hoy levantamos nuestra voz|con alegría y gratitud',
-    'En el silencio de este hogar|tu paz nos vuelve a reunir',
-    'La noche ya se terminó|el cielo vuelve a florecer',
-    'En medio de la tempestad|tu mano nos sostendrá',
-    'Desde el inicio hasta el final|tu amor nos acompaña',
-    'Distintos son nuestros caminos|un mismo canto nos unió',
-  ];
-  for (int i = 0; i < names.length; i++) {
-    final v = verses[i].split('|');
-    final n = [7, 2, 0, 5, 9, 3][i];
-    final a = keys[n],
-        b = keys[(n + 5) % 12],
-        e = keys[(n + 7) % 12],
-        m = '${keys[(n + 9) % 12]}m';
-    songs.add({
-      'id': 's$i',
-      'kind': 'song',
-      'title': names[i],
-      'artist': 'NB4 · Ejemplo',
-      'key': a,
-      'bpm': [112, 72, 94, 68, 78, 104][i],
-      'meter': '4/4',
-      'seconds': [225, 264, 201, 277, 245, 213][i],
-      'state': states[i < 4 ? 0 : i - 3],
-      'category': i.isEven ? 'Alabanza' : 'Adoración',
-      'score':
-          '{Intro}\n[$a]    [$b]    [$m]    [$e]\n\n{Verso 1}\n[$a]${v[0]}\n[$b]${v[1]}\n[$m]Venimos juntos a [$e]cantar\n[$b]con todo el cora[$a]zón.\n\n{Coro}\n[$b]${names[i]}, [$a]Dios de amor,\n[$m]recibe nuestra adora[$e]ción.\n[$b]En cada nota y cada [$a]voz\n[$e]te damos nuestro [$a]amor.',
-    });
-  }
-  return [
-    ...songs,
-    event(d, 'Sábado')..addAll({
-      'status': 'Publicado',
-      'items': ['s0', 's1', 's2', 's3', 's4'],
-    }),
-    event(dayKey(sat.subtract(const Duration(days: 7))), 'Sábado')..addAll({
-      'status': 'Realizado',
-      'items': ['s1', 's2'],
-      'played': ['s1', 's2'],
-    }),
-    event(d, 'Ensayo', title: 'Ensayo general', time: '09:00'),
-    {
-      'id': 'notice',
-      'kind': 'notice',
-      'title': 'Antes del ensayo',
-      'body':
-          'Repasemos el coro de Un canto nuevo y la transición a En tu presencia.',
-    },
-    {
-      'id': 'm',
-      'kind': 'member',
-      'title': 'Alex · Ejemplo',
-      'body': 'Piano y voz',
-    },
-  ];
-}
 
 class Store extends ChangeNotifier {
   Map<String, RowData> records = {};
   String? user;
   String name = '';
   bool admin = false, offline = false;
-  bool get demo => user == null;
-  String get scope => user ?? 'demo';
+  bool get guest => user == null;
+  String get scope => user ?? 'public';
   Timer? timer;
   RealtimeChannel? channel;
   List<RowData> all(String kind) => records.values
@@ -106,16 +50,14 @@ class Store extends ChangeNotifier {
     if (channel != null) client.removeChannel(channel!);
     user = client.auth.currentUser?.id;
     offline = false;
-    admin = demo && (prefs.getBool('demoAdmin') ?? true);
-    name = client.auth.currentUser?.email?.split('@').first ?? 'Demo';
+    admin = false;
+    name = client.auth.currentUser?.email?.split('@').first ?? 'Invitado';
     final cache = prefs.getString('rows-$scope');
     final list = cache != null
         ? (jsonDecode(cache) as List).cast<RowData>()
-        : demo
-        ? sample()
         : <RowData>[];
     records = {for (final r in list) r['id']: r};
-    if (!demo) {
+    {
       refresh();
       channel = client
           .channel('nb4-$scope')
@@ -129,7 +71,7 @@ class Store extends ChangeNotifier {
     }
     timer = Timer.periodic(const Duration(minutes: 1), (timer) {
       notifyListeners();
-      if (!demo && (offline || timer.tick % 15 == 0)) refresh();
+      if (offline || timer.tick % 15 == 0) refresh();
     });
     notifyListeners();
   }
@@ -137,23 +79,16 @@ class Store extends ChangeNotifier {
   void changed() => notifyListeners();
   Future<void> refresh() async {
     final id = user;
-    if (id == null) return;
+
     try {
-      final role = await client
-          .from('nb4_access')
-          .select('role')
-          .eq('id', id)
-          .maybeSingle();
+      final role = id == null
+          ? null
+          : await client
+                .from('nb4_access')
+                .select('role')
+                .eq('id', id)
+                .maybeSingle();
       if (user != id) return;
-      if (role == null) {
-        admin = false;
-        records.clear();
-        offline = true;
-        await prefs.remove('rows-$scope');
-        say('Cuenta pendiente de habilitación.');
-        notifyListeners();
-        return;
-      }
       final rows = <RowData>[];
       for (int i = 0; ; i += 500) {
         final batch = await client
@@ -165,7 +100,7 @@ class Store extends ChangeNotifier {
         if (batch.length < 500) break;
       }
       if (user != id) return;
-      admin = role['role'] == 'admin';
+      admin = role?['role'] == 'admin';
       // A draft has a separate public schedule entry without songs or notes.
       records = {
         for (final r in rows)
@@ -197,20 +132,30 @@ class Store extends ChangeNotifier {
   Future<void> cache() async {
     final saved = flags('saved');
     final rows = records.values.where(
-      (r) => demo || saved.contains(r['id']) || r['kind'] == 'verse',
+      (r) => saved.contains(r['id']) || r['kind'] == 'verse',
     );
     await prefs.setString('rows-$scope', jsonEncode(rows.toList()));
   }
 
+  Future<bool> program(
+    List<RowData> edits, [
+    List<RowData> deleted = const [],
+  ]) async {
+    if (!admin) return false;
+    final changes = plan(records, edits, deleted);
+    return await save(changes.put) && await save(changes.drop, remove: true);
+  }
+
   Future<bool> save(List<RowData> rows, {bool remove = false}) async {
     if (!admin &&
-        rows.any((r) => r['kind'] != 'prayer' || r['owner'] != scope)) {
+        (guest ||
+            rows.any((r) => r['kind'] != 'prayer' || r['owner'] != scope))) {
       say('Solo el administrador puede editar.');
       return false;
     }
     final session = scope;
     try {
-      if (!demo && rows.isNotEmpty) {
+      if (!guest && rows.isNotEmpty) {
         final batch = [
           ...rows,
           for (final r in rows)
@@ -221,7 +166,7 @@ class Store extends ChangeNotifier {
                 id: 'schedule:${r["id"]}',
                 title: r['title'],
                 time: r['time'],
-              ),
+              )..addAll({if (r['linked'] != null) 'linked': r['linked']}),
         ];
         if (remove) {
           await client

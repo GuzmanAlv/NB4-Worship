@@ -4,7 +4,7 @@ Aplicación Flutter para el ministerio de alabanza de Nazareno Barrio 4.
 
 ## Probar la aplicación
 
-Al abrir sin sesión se muestra una demostración local. En **Mi cuenta** puedes cambiar entre los dos roles de prueba. La edición de estos ejemplos solo afecta al dispositivo. Los cambios de tonalidad se descartan al salir de la canción.
+El acceso público permite consultar canciones, agenda, repertorios publicados, avisos y material espiritual. El directorio, las peticiones y los borradores requieren autorización. En **Mi cuenta** inicia sesión para administrar. Los cambios de tonalidad se descartan al salir de la canción.
 
 En **Agenda → Programar mes** selecciona los martes y los turnos de domingo. Los sábados se generan automáticamente. Abre un evento para preparar el repertorio. Para actualizar las estadísticas, selecciona **Realizado** y marca lo interpretado.
 
@@ -22,6 +22,16 @@ Render ejecuta `bash deploy/build.sh` desde main y publica build/web. El trabaja
 
 La migración inicial de supabase/migrations ya está aplicada al proyecto NB4 Worship. Para otra instancia vacía, aplícala una sola vez y utiliza `--dart-define-from-file=config.local.json` con SUPABASE_URL y SUPABASE_PUBLISHABLE_KEY. Solo se usa una clave publicable en el cliente.
 
-Al crear un usuario en Supabase Auth, el responsable de la base de datos debe habilitar su UUID en public.nb4_access con el rol admin o member. El directorio de integrantes es independiente de esas cuentas. La interfaz de demostración no tiene acceso a las tablas. No se admite el alta de administradores desde el dispositivo.
+Al crear un usuario en Supabase Auth, el responsable de la base de datos debe habilitar su UUID en public.nb4_access con el rol admin o member. El directorio de integrantes es independiente de esas cuentas. No se admite el alta de administradores desde el dispositivo.
 
-Los horarios y el versículo diario toman como referencia la fecha local del equipo. El catálogo inicial contiene ocho pasajes para revisar con el ministerio. Los enlaces externos requieren conexión.
+Los horarios y el versículo diario toman como referencia la hora de la iglesia (UTC−5). El catálogo inicial contiene ocho pasajes para revisar con el ministerio. Los enlaces externos requieren conexión.
+
+## Calendario y recordatorios
+
+Guarda el programa de cada mes para generar los cultos y sus ensayos. El martes a las 20:00 y el domingo a las 09:00 comparten el ensayo del lunes a las 20:30 y la lista de canciones. El sábado a las 20:00 ensaya miércoles a las 20:30 y sábado a las 18:30. El domingo a las 19:30 ensaya viernes a las 20:30 y domingo a las 18:00. Se puede reprogramar un ensayo desde su ficha.
+
+En **Más → Recordatorios** cada dispositivo solicita permiso. Android consulta el programa público en segundo plano y usa alarmas aproximadas. El ahorro de batería puede retrasarlas. En iPhone añade la web a Inicio desde Safari y abre ese icono antes de activar los avisos.
+
+Para desplegar en otra instancia aplica la migración inicial y 202612280001_public.sql. Para Web Push aplica 202612280002_push.sql en la instancia correspondiente y despliega supabase/functions/nb4 con `supabase functions deploy nb4 --no-verify-jwt --project-ref <ref>`. La ruta de entrega valida un secreto de cron de la tabla privada. Las suscripciones web son públicas y solo se aceptan endpoints de servicios de notificaciones admitidos. Ajusta el origen, las URLs y la clave publicable de Android si cambias de proyecto. Comprueba la respuesta de /key desde el origen autorizado y los resultados de cron. No copies secretos de servidor al cliente.
+
+El enlace original de YouTube proporciona la miniatura. El editor intenta consultar la duración y pide confirmación manual si no está disponible.

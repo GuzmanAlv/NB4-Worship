@@ -99,7 +99,15 @@ class _SongViewState extends State<SongView> {
               key: ValueKey(id),
               padding: const EdgeInsets.fromLTRB(18, 4, 18, 60),
               children: [
-                title(r['title'], 28),
+                Row(
+                  children: [
+                    if (videoId(r['original']) case final String vid) ...[
+                      cover(vid, width: 88),
+                      gap(12),
+                    ],
+                    Expanded(child: title(r['title'], 28)),
+                  ],
+                ),
                 Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 12,
@@ -117,80 +125,130 @@ class _SongViewState extends State<SongView> {
                 gap(),
                 box(
                   c,
-                  Column(
-                    children: [
-                      Wrap(
-                        alignment: WrapAlignment.spaceEvenly,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                  LayoutBuilder(
+                    builder: (c, b) {
+                      final original = Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Column(
-                            children: [
-                              const Text('Tono original'),
-                              title(r['key'], 22),
-                            ],
+                          const Text(
+                            'Tono original',
+                            style: TextStyle(color: muted),
                           ),
-                          Column(
+                          SizedBox(
+                            height: 48,
+                            child: Center(child: title(r['key'], 23)),
+                          ),
+                        ],
+                      );
+                      final current = Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            'Tono actual',
+                            style: TextStyle(color: muted),
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Text('Tono actual'),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    tooltip: 'Bajar semitono',
-                                    onPressed: () =>
-                                        setState(() => n = (n - 1) % 12),
-                                    icon: const Icon(
-                                      Icons.remove_circle_outline,
-                                    ),
-                                  ),
-                                  Text(
+                              IconButton(
+                                tooltip: 'Bajar semitono',
+                                onPressed: () =>
+                                    setState(() => n = (n - 1) % 12),
+                                icon: const Icon(Icons.remove_circle_outline),
+                              ),
+                              SizedBox(
+                                width: 54,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
                                     tone,
+                                    key: const ValueKey('tonalidad'),
                                     style: TextStyle(
-                                      color: accent(c),
-                                      fontSize: 24,
+                                      fontSize: 25,
                                       fontWeight: FontWeight.bold,
+                                      color: accent(c),
                                     ),
                                   ),
-                                  IconButton(
-                                    tooltip: 'Subir semitono',
-                                    onPressed: () =>
-                                        setState(() => n = (n + 1) % 12),
-                                    icon: const Icon(Icons.add_circle_outline),
-                                  ),
-                                ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Subir semitono',
+                                onPressed: () =>
+                                    setState(() => n = (n + 1) % 12),
+                                icon: const Icon(Icons.add_circle_outline),
                               ),
                             ],
                           ),
-                          IconButton(
-                            tooltip: 'Restablecer original',
-                            onPressed: () => setState(() => n = 0),
-                            icon: const Icon(Icons.refresh),
-                          ),
                         ],
-                      ),
-                      const Divider(),
-                      Wrap(
+                      );
+                      final reset = IconButton(
+                        tooltip: 'Restablecer original',
+                        onPressed: n == 0 ? null : () => setState(() => n = 0),
+                        icon: const Icon(Icons.restart_alt),
+                      );
+                      final tools = Wrap(
+                        alignment: WrapAlignment.spaceBetween,
                         crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 4,
                         children: [
                           FilterChip(
                             selected: chords,
                             label: const Text('Acordes'),
                             onSelected: (v) => setState(() => chords = v),
                           ),
-                          IconButton(
-                            onPressed: () =>
-                                setState(() => size = (size - 2).clamp(12, 38)),
-                            icon: const Icon(Icons.text_decrease),
-                          ),
-                          IconButton(
-                            onPressed: () =>
-                                setState(() => size = (size + 2).clamp(12, 38)),
-                            icon: const Icon(Icons.text_increase),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Reducir letra',
+                                onPressed: () => setState(
+                                  () => size = (size - 2).clamp(12, 38),
+                                ),
+                                icon: const Icon(Icons.text_decrease),
+                              ),
+                              Text(
+                                size.round().toString(),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Ampliar letra',
+                                onPressed: () => setState(
+                                  () => size = (size + 2).clamp(12, 38),
+                                ),
+                                icon: const Icon(Icons.text_increase),
+                              ),
+                            ],
                           ),
                         ],
-                      ),
-                    ],
+                      );
+                      final tones =
+                          b.maxWidth < 300 * MediaQuery.textScalerOf(c).scale(1)
+                          ? Column(
+                              children: [
+                                original,
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [current, reset],
+                                ),
+                              ],
+                            )
+                          : Row(
+                              children: [
+                                Expanded(child: original),
+                                const SizedBox(
+                                  height: 46,
+                                  child: VerticalDivider(),
+                                ),
+                                Expanded(flex: 2, child: current),
+                                reset,
+                              ],
+                            );
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [tones, const Divider(height: 24), tools],
+                      );
+                    },
                   ),
                 ),
                 gap(),
@@ -278,45 +336,109 @@ Widget score(BuildContext c, String raw, int n, double size, bool show) {
       );
       continue;
     }
-    final words = <InlineSpan>[];
-    final parts = RegExp(r'(?:\[([^\]]+)\])?([^\[]*)').allMatches(line);
-    for (final p in parts) {
-      if (p[0]!.isEmpty) continue;
-      final lyric = p[2]!;
-      if (!show || p[1] == null) {
-        words.add(TextSpan(text: lyric));
-        continue;
-      }
-      final first = RegExp(r'^\s*\S*\s*').firstMatch(lyric)![0]!;
-      words.add(
-        WidgetSpan(
-          alignment: PlaceholderAlignment.bottom,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${shift(p[1]!, n)} ',
-                style: TextStyle(
-                  color: accent(c),
-                  fontSize: size * .87,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(first, style: TextStyle(fontSize: size, height: 1.45)),
-            ],
-          ),
-        ),
-      );
-      words.add(TextSpan(text: lyric.substring(first.length)));
+    final labels = <(int, String)>[];
+    final lyric = StringBuffer();
+    int last = 0;
+    for (final m in RegExp(r'\[([^\]]+)\]').allMatches(line)) {
+      lyric.write(line.substring(last, m.start));
+      labels.add((lyric.length, shift(m[1]!, n)));
+      last = m.end;
+    }
+    lyric.write(line.substring(last));
+    final text = lyric.toString();
+    final style = DefaultTextStyle.of(
+      c,
+    ).style.copyWith(fontSize: size, height: 1.35);
+    if (!show || labels.isEmpty) {
+      if (text.trim().isNotEmpty) result.add(Text(text, style: style));
+      continue;
     }
     result.add(
-      Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text.rich(
-          TextSpan(children: words),
-          style: TextStyle(fontSize: size, height: 1.45),
-        ),
+      LayoutBuilder(
+        builder: (c, b) {
+          final scale = MediaQuery.textScalerOf(c);
+          final cs = style.copyWith(
+            fontSize: size * .87,
+            height: 1.1,
+            fontWeight: FontWeight.bold,
+            color: accent(c),
+          );
+          TextPainter measure(String text, TextStyle style, double width) =>
+              TextPainter(
+                text: TextSpan(text: text, style: style),
+                textDirection: TextDirection.ltr,
+                textScaler: scale,
+              )..layout(maxWidth: width);
+          // Keep each lyric line intact. Chords occupy a separate layer above it.
+          final lines = <Widget>[];
+          var start = 0;
+          final full = '$text ';
+          final layout = measure(full, style, b.maxWidth);
+          for (final metric in layout.computeLineMetrics()) {
+            final end = layout.getLineBoundary(TextPosition(offset: start)).end;
+            final stop = end > start ? end : full.length;
+            final fragment = full.substring(start, stop);
+            final row = measure(fragment, style, double.infinity);
+            final children = <Widget>[];
+            final right = <double>[];
+            double h = scale.scale(size) * 1.1;
+            for (final (pos, chord) in labels) {
+              if (pos < start || pos >= stop) continue;
+              final label = measure(chord, cs, double.infinity);
+              final w = label.width.ceilToDouble().clamp(1.0, b.maxWidth);
+              h = label.height.ceilToDouble();
+              label.dispose();
+              final x = row
+                  .getOffsetForCaret(
+                    TextPosition(offset: pos - start),
+                    Rect.zero,
+                  )
+                  .dx
+                  .clamp(0.0, b.maxWidth - w);
+              var lane = right.indexWhere((v) => v + 4 <= x);
+              if (lane < 0) {
+                lane = right.length;
+                right.add(0);
+              }
+              right[lane] = x + w;
+              children.add(
+                Positioned(
+                  left: x,
+                  bottom: row.height + h * lane,
+                  width: w,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(chord, style: cs),
+                  ),
+                ),
+              );
+            }
+            if (fragment.trim().isNotEmpty || children.isNotEmpty) {
+              lines.add(
+                SizedBox(
+                  width: b.maxWidth,
+                  height: row.height + right.length * h + 5,
+                  child: Stack(
+                    children: [
+                      ...children,
+                      Positioned(
+                        left: 0,
+                        bottom: 0,
+                        child: Text(fragment, style: style, softWrap: false),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+            row.dispose();
+            start = stop;
+            if (start >= full.length || metric.hardBreak) break;
+          }
+          layout.dispose();
+          return Column(children: lines);
+        },
       ),
     );
   }
