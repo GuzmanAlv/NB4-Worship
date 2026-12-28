@@ -4,6 +4,43 @@ import 'package:nb4_worship/main.dart';
 import 'package:nb4_worship/music.dart';
 
 void main() {
+  test('Los paréntesis musicales conservan el anclaje y el bajo', () {
+    expect(shift('(C/E)', 2), '(D/Gb)');
+    expect(shift('G7(b9)', 2), 'A7(b9)');
+    expect(
+      normalizeScore('     D  (C)\nSolo en Jesús'),
+      'Solo [D]en [(C)]Jesús',
+    );
+    const existing = 'Solo en Jes[D]ús  [C][D][C]';
+    expect(normalizeScore(existing), existing);
+    expect(normalizeScore('(se repite)'), '(se repite)');
+  });
+
+  testWidgets('Acordes opcionales y repeticiones guardadas', (t) async {
+    const raw =
+        '     D  (C)\nSolo en Jesús\n( G A Bm D )\n(G A Bm D)\nOtra frase';
+    final normalized = normalizeScore(raw);
+    expect(normalizeScore(normalized), normalized);
+    for (final source in [raw, normalized]) {
+      for (final show in [true, false]) {
+        await t.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Builder(builder: (c) => score(c, source, 2, 19, show)),
+            ),
+          ),
+        );
+        expect(find.textContaining('Solo en Jesús'), findsOneWidget);
+        expect(find.text('Otra frase'), findsOneWidget);
+        expect(find.text('(D)'), show ? findsOneWidget : findsNothing);
+        for (final note in ['(A', 'B', 'Dbm', 'E)']) {
+          expect(find.text(note), show ? findsNWidgets(2) : findsNothing);
+        }
+        expect(t.takeException(), isNull);
+      }
+    }
+  });
+
   for (final width in [320.0, 1100.0]) {
     testWidgets('Vista previa y lectura a $width', (t) async {
       t.view.physicalSize = Size(width, 850);

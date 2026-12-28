@@ -337,14 +337,12 @@ Widget score(BuildContext c, String raw, int n, double size, bool show) {
   );
   final marker = RegExp(r'\[([^\]]+)\]');
   List<String>? instrumental(String s) {
-    final tokens = s
-        .replaceAllMapped(marker, (m) => ' ${m[1]} ')
-        .trim()
-        .split(RegExp(r'\s+'));
-    return tokens.every(chordRx.hasMatch) ? tokens : null;
+    final tokens = chordLine(s.replaceAllMapped(marker, (m) => ' ${m[1]} '));
+    return tokens?.map((entry) => entry.$2).toList();
   }
 
-  for (var line in raw.split('\n')) {
+  // Recognize legacy transcriptions at display time without rewriting them.
+  for (final line in normalizeScore(raw).split('\n')) {
     if (line.trim().isEmpty) {
       result.add(gap());
       continue;

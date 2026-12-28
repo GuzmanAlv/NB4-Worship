@@ -1,11 +1,11 @@
 const keys = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 const sharp = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 final chordRx = RegExp(
-  r'^[A-G][b#]?(?:maj|min|dim|aug|sus|add|m|[0-9()+#b°-])*(?:/[A-G][b#]?)?$',
+  r'^\(?[A-G][b#]?(?:maj|min|dim|aug|sus|add|m|[0-9()+#b°-])*(?:/[A-G][b#]?)?\)?$',
 );
 String shift(String chord, int n, {bool sharps = false}) {
   if (n % 12 == 0 || !chordRx.hasMatch(chord)) return chord;
-  return chord.replaceAllMapped(RegExp(r'(^|/)([A-G][b#]?)'), (m) {
+  return chord.replaceAllMapped(RegExp(r'(^\(?|/)([A-G][b#]?)'), (m) {
     final root = m[2]!;
     final index =
         keys.indexOf(root[0]) +
@@ -16,6 +16,30 @@ String shift(String chord, int n, {bool sharps = false}) {
             : 0);
     return '${m[1]}${(sharps ? sharp : keys)[(index + n) % 12]}';
   });
+}
+
+// Attach standalone parentheses to the adjacent notes without moving later
+// chord anchors. Parentheses in extensions such as G7(b9) stay intact.
+List<(int, String)>? chordLine(String line) {
+  final notes = <(int, String)>[];
+  int? opening;
+  for (final m in RegExp(r'\S+').allMatches(line)) {
+    var token = m[0]!.replaceAll('♯', '#').replaceAll('♭', 'b');
+    if (token == '(' && opening == null) {
+      opening = m.start;
+      continue;
+    }
+    if (token == ')' && notes.isNotEmpty && opening == null) {
+      final (at, note) = notes.removeLast();
+      notes.add((at, '$note)'));
+      continue;
+    }
+    if (opening != null) token = '($token';
+    if (!chordRx.hasMatch(token)) return null;
+    notes.add((opening ?? m.start, token));
+    opening = null;
+  }
+  return notes.isEmpty || opening != null ? null : notes;
 }
 
 String normalizeScore(String raw) {
@@ -31,37 +55,36 @@ String normalizeScore(String raw) {
     caseSensitive: false,
   );
   final out = <String>[];
-  String cleanChord(String token) =>
-      token.replaceAll('♯', '#').replaceAll('♭', 'b');
-  bool chords(String s) =>
-      s.trim().isNotEmpty &&
-      s
-          .trim()
-          .split(RegExp(r'\s+'))
-          .every((word) => chordRx.hasMatch(cleanChord(word)));
   for (int i = 0; i < lines.length; i++) {
     final line = lines[i].trimRight();
     if (heading.hasMatch(line)) {
       out.add('{${line.replaceAll(RegExp(r'[\[\]:]'), '').trim()}}');
       continue;
     }
-    if (!chords(line)) {
+    final notes = chordLine(line);
+    if (notes == null) {
       out.add(line);
       continue;
     }
     final next = i + 1 < lines.length ? lines[i + 1] : '';
     var lyric = '';
-    if (next.trim().isNotEmpty &&
-        !chords(next) &&
+    final group =
+        notes.length > 1 &&
+        notes.first.$2.startsWith('(') &&
+        notes.last.$2.endsWith(')') &&
+        !notes.first.$2.endsWith(')');
+    if (!group &&
+        next.trim().isNotEmpty &&
+        chordLine(next) == null &&
         !next.contains('[') &&
         !next.startsWith('{') &&
         !heading.hasMatch(next)) {
       lyric = next;
       i++;
     }
-    for (final m in RegExp(r'\S+').allMatches(line).toList().reversed) {
-      lyric = lyric.padRight(m.start);
-      lyric = lyric.replaceRange(m.start, m.start, '[${cleanChord(m[0]!)}]');
+    for (final (at, note) in notes.reversed) {
+      lyric = lyric.padRight(at);
+      lyric = lyric.replaceRange(at, at, '[$note]');
     }
     out.add(lyric);
   }
