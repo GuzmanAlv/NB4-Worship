@@ -313,19 +313,53 @@ class _SongViewState extends State<SongView> {
 
 Widget score(BuildContext c, String raw, int n, double size, bool show) {
   final result = <Widget>[];
-  for (final line in raw.split('\n')) {
+  // The editor builds the preview before its Scaffold provides a Material style.
+  final theme = Theme.of(c);
+  final style = theme.textTheme.bodyLarge!.copyWith(
+    inherit: false,
+    color: theme.brightness == Brightness.dark
+        ? Colors.white
+        : theme.colorScheme.onSurface,
+    decoration: TextDecoration.none,
+    fontWeight: FontWeight.normal,
+    fontSize: size,
+    height: 1.35,
+  );
+  final cs = style.copyWith(
+    fontSize: size * .87,
+    height: 1.1,
+    fontWeight: FontWeight.bold,
+    color: accent(c),
+  );
+  final heading = RegExp(
+    r'^\s*(?:\{([^}]+)\}|\[?((?:intro|coro|verso|puente|final|interludio|solo)\b(?:\s+\d+)?)\]?)\s*:?\s*(.*)$',
+    caseSensitive: false,
+  );
+  final marker = RegExp(r'\[([^\]]+)\]');
+  List<String>? instrumental(String s) {
+    final tokens = s
+        .replaceAllMapped(marker, (m) => ' ${m[1]} ')
+        .trim()
+        .split(RegExp(r'\s+'));
+    return tokens.every(chordRx.hasMatch) ? tokens : null;
+  }
+
+  for (var line in raw.split('\n')) {
     if (line.trim().isEmpty) {
       result.add(gap());
       continue;
     }
-    if ((line.startsWith('{') && line.endsWith('}')) ||
-        RegExp(r'^(INTRO|CORO|VERSO|PUENTE|FINAL)\b').hasMatch(line)) {
+    final match = heading.firstMatch(line);
+    final name = match?[1] ?? match?[2];
+    final tail = match?[3] ?? line;
+    final chords = instrumental(tail);
+    if (name != null && (tail.isEmpty || chords != null)) {
       result.add(
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Text(
-            line.replaceAll(RegExp('[{}]'), '').toUpperCase(),
-            style: TextStyle(
+            name.toUpperCase(),
+            style: style.copyWith(
               fontSize: 13,
               fontWeight: FontWeight.bold,
               letterSpacing: 1.5,
@@ -334,21 +368,35 @@ Widget score(BuildContext c, String raw, int n, double size, bool show) {
           ),
         ),
       );
+      if (tail.isEmpty) continue;
+    }
+    if (chords != null) {
+      if (show) {
+        result.add(
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Wrap(
+              spacing: size,
+              runSpacing: 8,
+              children: [
+                for (final chord in chords) Text(shift(chord, n), style: cs),
+              ],
+            ),
+          ),
+        );
+      }
       continue;
     }
     final labels = <(int, String)>[];
     final lyric = StringBuffer();
     int last = 0;
-    for (final m in RegExp(r'\[([^\]]+)\]').allMatches(line)) {
+    for (final m in marker.allMatches(line)) {
       lyric.write(line.substring(last, m.start));
       labels.add((lyric.length, shift(m[1]!, n)));
       last = m.end;
     }
     lyric.write(line.substring(last));
     final text = lyric.toString();
-    final style = DefaultTextStyle.of(
-      c,
-    ).style.copyWith(fontSize: size, height: 1.35);
     if (!show || labels.isEmpty) {
       if (text.trim().isNotEmpty) result.add(Text(text, style: style));
       continue;
@@ -357,12 +405,6 @@ Widget score(BuildContext c, String raw, int n, double size, bool show) {
       LayoutBuilder(
         builder: (c, b) {
           final scale = MediaQuery.textScalerOf(c);
-          final cs = style.copyWith(
-            fontSize: size * .87,
-            height: 1.1,
-            fontWeight: FontWeight.bold,
-            color: accent(c),
-          );
           TextPainter measure(String text, TextStyle style, double width) =>
               TextPainter(
                 text: TextSpan(text: text, style: style),
