@@ -3,6 +3,52 @@ import 'package:nb4_worship/main.dart';
 import 'package:nb4_worship/video.dart';
 
 void main() {
+  test('Agenda semanal y mensual conservan solo los próximos turnos', () {
+    final store = Store();
+    final rows = [
+      event('2027-01-01', 'Ensayo', time: '20:30'),
+      event('2027-01-02', 'Ensayo', time: '18:30'),
+      event('2027-01-03', 'Mañana'),
+      event('2027-01-03', 'Noche'),
+      event('2027-01-04', 'Ensayo', time: '20:30'),
+      event('2027-01-05', 'Noche')..['status'] = 'Realizado',
+    ];
+    for (final row in rows) {
+      store.records[row['id']] = row;
+    }
+    for (final admin in [false, true]) {
+      store.admin = admin;
+      final month = DateTime(2027, 1);
+      final at = DateTime(2027, 1, 2, 18, 30);
+      final upcoming = store.upcoming(month, 31, at);
+      expect(upcoming.first['id'], '2027-01-02-Sábado');
+      expect(upcoming.any((e) => e['status'] == 'Realizado'), isFalse);
+      expect(
+        upcoming.where((e) => e['slot'] == 'Ensayo').single['date'],
+        '2027-01-04',
+      );
+      final week = DateTime(2026, 12, 28);
+      expect(
+        store.upcoming(week, 7, DateTime(2027, 1, 3, 10)).single['slot'],
+        'Noche',
+      );
+      expect(store.upcoming(week, 7, DateTime(2027, 1, 3, 19, 30)), isEmpty);
+      expect(
+        store.agenda(month, 31).where((e) => e['slot'] == 'Ensayo').length,
+        3,
+      );
+    }
+  });
+  test('Un evento sin hora aparece hasta que termina el día', () {
+    final store = Store();
+    final first = DateTime(2027, 1, 4);
+    store.records['extra'] = event('2027-01-04', 'Especial', id: 'extra');
+    expect(
+      store.upcoming(first, 2, DateTime(2027, 1, 4, 23, 59)),
+      hasLength(1),
+    );
+    expect(store.upcoming(first, 2, DateTime(2027, 1, 5)), isEmpty);
+  });
   test('Lunes único, dos cultos y transferencia entre meses', () {
     final tue = event('2026-12-29', 'Noche')
       ..addAll({

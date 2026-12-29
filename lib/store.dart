@@ -196,6 +196,19 @@ class Store extends ChangeNotifier {
     }
   }
 
+  // Keep the complete calendar available to the monthly editor and history.
+  List<RowData> upcoming(DateTime first, int count, DateTime at) {
+    final date = dayKey(at);
+    final time = at.toIso8601String().substring(11, 16);
+    return agenda(first, count).where((e) {
+      if (e['status'] == 'Realizado') return false;
+      final day = (e['date'] as String).compareTo(date);
+      if (day != 0) return day > 0;
+      final hour = e['time'] as String? ?? '';
+      return hour.isEmpty || hour.compareTo(time) > 0;
+    }).toList();
+  }
+
   List<RowData> agenda(DateTime first, int count) {
     final entries = <String, RowData>{};
     for (int i = 0; i < count; i++) {

@@ -97,16 +97,8 @@ class Home extends StatelessWidget {
   const Home(this.go, {super.key});
   @override
   Widget build(BuildContext c) {
-    final upcoming = db
-        .agenda(now, 90)
-        .where(
-          (e) =>
-              e['status'] != 'Realizado' &&
-              (e['date'] != today ||
-                  e['time'] == '' ||
-                  DateTime.parse('${today}T${e["time"]}').isAfter(now)),
-        )
-        .toList();
+    final at = now;
+    final upcoming = db.upcoming(at, 90, at);
     final events = upcoming.where((e) => e['slot'] != 'Ensayo').toList();
     final e =
             events.firstOrNull ??
@@ -368,19 +360,22 @@ class Agenda extends StatefulWidget {
 }
 
 class _AgendaState extends State<Agenda> {
-  DateTime d = DateTime(now.year, now.month);
+  DateTime? selected;
   bool weekly = false;
   @override
   Widget build(BuildContext c) {
+    final at = now;
+    final d = selected?.isAfter(at) == true ? selected! : at;
     final first = weekly
-        ? d.subtract(Duration(days: d.weekday - 1))
+        ? DateTime(d.year, d.month, d.day - d.weekday + 1)
         : DateTime(d.year, d.month);
-    final entries = db.agenda(
+    final entries = db.upcoming(
       first,
       weekly ? 7 : DateTime(d.year, d.month + 1, 0).day,
+      at,
     );
     void step(int n) => setState(
-      () => d = weekly
+      () => selected = weekly
           ? d.add(Duration(days: n * 7))
           : DateTime(d.year, d.month + n),
     );
@@ -390,7 +385,7 @@ class _AgendaState extends State<Agenda> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             IconButton(
-              onPressed: () => step(-1),
+              onPressed: first.isAfter(at) ? () => step(-1) : null,
               icon: const Icon(Icons.chevron_left),
             ),
             Flexible(
@@ -414,8 +409,8 @@ class _AgendaState extends State<Agenda> {
               label: Text(weekly ? 'Ver mes' : 'Ver semana'),
               onPressed: () => setState(() {
                 weekly = !weekly;
-                if (weekly && d.month == now.month && d.year == now.year) {
-                  d = now;
+                if (weekly && d.month == at.month && d.year == at.year) {
+                  selected = null;
                 }
               }),
             ),
@@ -432,6 +427,15 @@ class _AgendaState extends State<Agenda> {
           ],
         ),
         gap(),
+        if (entries.isEmpty)
+          box(
+            c,
+            Text(
+              weekly
+                  ? 'No quedan ensayos ni cultos esta semana.'
+                  : 'No quedan ensayos ni cultos este mes.',
+            ),
+          ),
         for (final r in entries) ...[box(c, eventTile(r), padding: 8), gap(8)],
       ],
     );
