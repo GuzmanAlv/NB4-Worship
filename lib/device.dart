@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 Future<int?> readLength(String id) async {
@@ -19,12 +20,18 @@ Future<int?> readLength(String id) async {
 }
 
 Future<String> reminders(bool enabled) async {
+  if (defaultTargetPlatform == TargetPlatform.iOS) {
+    return 'Usa la web desde la pantalla de inicio para activar los avisos.';
+  }
   try {
     return await const MethodChannel(
           'nb4/reminders',
         ).invokeMethod<String>('set', enabled) ??
         'Permiso no disponible';
-  } catch (_) {
-    return 'Usa la web desde la pantalla de inicio para activar los avisos.';
+  } on MissingPluginException {
+    return 'Los recordatorios no están disponibles en esta instalación.';
+  } on PlatformException catch (error) {
+    debugPrint('Recordatorios: ${error.code}');
+    return 'Android no pudo actualizar los recordatorios. Vuelve a intentarlo.';
   }
 }

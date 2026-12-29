@@ -5,6 +5,8 @@ import io.flutter.plugin.common.MethodChannel
 import android.os.Build
 import android.content.pm.PackageManager
 import android.Manifest
+import android.app.NotificationManager
+import android.util.Log
 
 class MainActivity : FlutterActivity() {
     private var waiting: MethodChannel.Result? = null
@@ -18,18 +20,33 @@ class MainActivity : FlutterActivity() {
                     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),501)
                 }
             } else {
-                Refresh.configure(applicationContext,enable)
-                result.success("ok")
+                updateReminders(enable, result)
             }
+        }
+    }
+    private fun updateReminders(enable: Boolean, result: MethodChannel.Result) {
+        if (enable && !getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
+            result.success("Activa las notificaciones de NB4 Worship en Ajustes de Android.")
+            return
+        }
+        try {
+            Refresh.configure(applicationContext, enable)
+            result.success("ok")
+        } catch (e: RuntimeException) {
+            Log.e("NB4", "No se pudo actualizar la programación de recordatorios", e)
+            result.error("schedule_failed", "No se pudo actualizar la programación", null)
         }
     }
     override fun onRequestPermissionsResult(code:Int,names:Array<out String>,results:IntArray) {
         super.onRequestPermissionsResult(code,names,results)
         if(code==501){
             val allow=results.firstOrNull()==PackageManager.PERMISSION_GRANTED
-            if(allow)Refresh.configure(applicationContext,true)
-            waiting?.success(if(allow)"ok" else "Activa las notificaciones en Ajustes.")
+            val pending = waiting
             waiting=null
+            if (pending != null) {
+                if (allow) updateReminders(true, pending)
+                else pending.success("Activa las notificaciones de NB4 Worship en Ajustes de Android.")
+            }
         }
     }
 }

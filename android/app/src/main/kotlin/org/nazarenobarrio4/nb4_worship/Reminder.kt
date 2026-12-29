@@ -18,14 +18,25 @@ class Refresh: JobService(){
         fun configure(c:Context,on:Boolean){
             val jobs=c.getSystemService(JobScheduler::class.java)
             val service=ComponentName(c,Refresh::class.java)
-            c.store().edit().putBoolean("enabled",on).apply()
             if(!on){
+                c.store().edit().putBoolean("enabled",false).apply()
                 jobs.cancel(410); jobs.cancel(411)
                 c.store().all.keys.filter{it.startsWith("at:")}.forEach{c.getSystemService(AlarmManager::class.java).cancel(alarm(c,it))}
                 return
             }
-            jobs.schedule(JobInfo.Builder(410,service).setPeriodic(30*60000L).setPersisted(true).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build())
-            jobs.schedule(JobInfo.Builder(411,service).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(0L).build())
+            val periodic = JobInfo.Builder(410,service).setPeriodic(30*60000L)
+                .setPersisted(true).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build()
+            check(jobs.schedule(periodic) == JobScheduler.RESULT_SUCCESS)
+            c.store().edit().putBoolean("enabled",true).apply()
+            try {
+                val first = JobInfo.Builder(411,service)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(0L).build()
+                check(jobs.schedule(first) == JobScheduler.RESULT_SUCCESS)
+            } catch (e: RuntimeException) {
+                c.store().edit().putBoolean("enabled",false).apply()
+                jobs.cancel(410)
+                throw e
+            }
         }
     }
     override fun onStartJob(p:JobParameters):Boolean{
