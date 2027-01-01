@@ -3,38 +3,54 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#090e0c">
-<title>NB4 Worship · Abrir o descargar</title>
-<meta name="description" content="Accede al cancionero, los repertorios y la agenda del ministerio de alabanza de Nazareno Barrio 4.">
+<meta name="theme-color" content="#0a100e">
+<title>Instalar NB4 Worship · Nazareno Barrio 4</title>
+<meta name="description" content="Instala NB4 Worship o abre la agenda, el cancionero y los repertorios desde tu navegador.">
+<meta name="apple-mobile-web-app-title" content="NB4 Worship">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icons/Icon-192.png">
 <link rel="icon" href="/favicon.png">
+<script src="/descargar/install.js" defer></script>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#090e0c;color:#f6faf8;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:24px 18px;position:relative}
-body:before{content:"";position:absolute;inset:0 0 auto;height:68%;background:linear-gradient(180deg,#09120b22,#090e0c 99%),url(/assets/assets/branding/cover.png) 72% center/cover;z-index:-1}
-main{width:min(100%,390px);text-align:center}
-img{width:112px;border-radius:28px;display:block;margin:auto;box-shadow:0 10px 36px #0005;outline:1px solid #ffffff20}
-h1{font-size:clamp(36px,10vw,49px);line-height:1.07;letter-spacing:-.055em;margin:22px 0 9px;font-weight:800}
-p{margin:0;color:#d8e5de;line-height:1.5}
-nav{display:grid;gap:13px;margin:34px 0 21px}
-a{display:flex;align-items:center;justify-content:center;gap:11px;min-height:58px;padding:14px 12px;font-size:16px;font-weight:700;letter-spacing:-.02em;border-radius:40px;text-decoration:none;background:#28e79b;color:#061610;transition:transform .16s,filter .16s}
-a+a{background:#171e1b;color:#fff;border:1px solid #ffffff40}
-a:focus-visible{outline:3px solid white;outline-offset:4px}
-a:hover{filter:brightness(1.13);transform:translateY(-2px)}
-svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-small{display:block;color:#abbeb4;line-height:1.6;font-size:14px}
-@media(prefers-reduced-motion:reduce){a{transition:none}a:hover{transform:none}}
+body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:36px 18px;color:#f5fbf8;background:radial-gradient(ellipse at 50% 24%,#124634 0,transparent 56%),#090e0c;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{width:min(100%,390px);text-align:center;min-width:0}
+h1{margin:0;display:grid;place-items:center;position:relative}
+h1:before{content:"";position:absolute;width:min(95vw,660px);height:98px;background:repeating-linear-gradient(90deg,#37efaa66 0 3px,transparent 3px 10px);mask-image:radial-gradient(ellipse,#000 8%,transparent 70%);clip-path:polygon(0 30%,16% 49%,24% 18%,29% 47%,40% 0,60% 0,71% 47%,76% 18%,84% 49%,100% 30%,100% 70%,84% 51%,76% 82%,71% 53%,60% 100%,40% 100%,29% 53%,24% 82%,16% 51%,0 70%)}
+img{position:relative;width:clamp(126px,23vh,174px);height:auto;border-radius:24%;box-shadow:0 12px 44px #0005;outline:1px solid #ffffff24}
+h2{font-size:clamp(24px,7vw,32px);letter-spacing:-.045em;line-height:1.2;margin:24px 0 6px}
+p{margin:0;color:#bfd3c9}
+nav{display:grid;gap:12px;margin:32px 0 18px}
+button,a{font:inherit;display:flex;align-items:center;justify-content:center;gap:10px;min-height:56px;padding:12px;font-weight:700;border-radius:40px;text-decoration:none;background:#16211d;color:#fff;border:1px solid #ffffff30;cursor:pointer}
+button{background:#29e39a;color:#061610;border-color:transparent}
+button:disabled{cursor:wait}
+[hidden]{display:none}
+:focus-visible{outline:3px solid white;outline-offset:4px}
+button:hover,a:hover{filter:brightness(1.1)}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#apk{background:none;border:none;color:#b6cec2;font-size:14px;font-weight:500;text-decoration:underline;text-underline-offset:4px;min-height:44px}
+#help{font-size:15px;color:#e1eee7;background:#13221b;padding:16px 18px;border-radius:16px;text-align:left;margin-bottom:14px;overflow-wrap:anywhere}
+#help strong{display:block;color:#5ff4b9;margin-bottom:6px}
+#help a{font-size:14px;min-height:44px;margin-top:12px}
+#status{font-size:14px}
 </style>
 </head>
 <body>
 <main>
-<img src="/assets/assets/branding/nb4_worship.png" alt="" width="112" height="112">
-<h1>NB4 Worship</h1>
-<p>Ministerio de Alabanza · Nazareno Barrio 4</p>
+<h1><img src="/icons/Icon-192.png" width="174" height="174" alt="NB4 Worship"></h1>
+<h2>Nazareno Barrio 4</h2>
+<p>Ministerio de Alabanza</p>
 <nav aria-label="Acceder a NB4 Worship">
-<a href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c-6 5-6 14 0 19 6-5 6-14 0-19Z"/></svg>Abrir la web</a>
-<a href="https://github.com/GuzmanAlv/NB4-Worship/releases/latest/download/NB4-Worship.apk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>Descargar para Android</a>
+<button id="install" hidden aria-controls="help" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span>Instalar aplicación</span></button>
+<a href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c-6 5-6 14 0 19 6-5 6-14 0-19Z"/></svg>Abrir versión web</a>
 </nav>
-<small>La descarga es un archivo APK.<br>En iPhone o computadora, abre la web.</small>
+<p id="status" role="status"></p>
+<div id="help" hidden role="region" aria-label="Instrucciones de instalación">
+<strong></strong><span></span>
+<a href="/" hidden>Abrir NB4 Worship en esta pestaña</a>
+</div>
+<a id="apk" href="https://github.com/GuzmanAlv/NB4-Worship/releases/latest/download/NB4-Worship.apk">Descargar APK para Android</a>
 </main>
 </body>
 </html>

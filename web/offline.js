@@ -11,7 +11,7 @@ self.addEventListener('message', event => {
     const paths=[...base,dir+'canvaskit.js',dir+'canvaskit.wasm'];
     const missing=[];
     for (const path of paths) if(!await cache.match(path)) missing.push(path);
-    if(missing.length) await cache.addAll(missing.map(p=>new Request(p,{cache:'force-cache'})));
+    if(missing.length) await cache.addAll(missing.map(p=>new Request(p,{cache:'no-cache'})));
     for(const key of await caches.keys()) if(key.startsWith('nb4-')&&key!==version) await caches.delete(key);
   })());
 });

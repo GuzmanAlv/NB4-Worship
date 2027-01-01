@@ -1,7 +1,10 @@
 {
     "name": "NB4 Worship",
     "short_name": "NB4 Worship",
-    "start_url": ".",
+    "id": "/",
+    "start_url": "/",
+    "scope": "/",
+    "lang": "es",
     "display": "standalone",
     "background_color": "#101413",
     "theme_color": "#101413",
