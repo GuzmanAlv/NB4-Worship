@@ -85,6 +85,7 @@ void editSong([RowData? old]) {
       'score',
       'links',
       'notes',
+      'structure',
       'category',
       'bpm',
     ])
@@ -365,6 +366,12 @@ void editSong([RowData? old]) {
                 fields['links']!,
                 lines: 2,
               ),
+              section('Estructura'),
+              const Text(
+                'Escribe una parte por línea, en orden. Usa ×2 para indicar dos repeticiones.',
+              ),
+              gap(8),
+              structureEditor(fields['structure']!),
               input('Notas musicales', fields['notes']!, lines: 2),
               FilledButton(
                 onPressed: loading

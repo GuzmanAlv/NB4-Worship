@@ -260,13 +260,20 @@ class _SongViewState extends State<SongView> {
                   ),
                 Wrap(
                   spacing: 6,
+                  runSpacing: 4,
                   children: [
-                    for (int j = 0; j < 3; j++)
+                    for (int j = 0; j < 4; j++)
                       ChoiceChip(
                         showCheckmark: false,
-                        label: Text(['Letra', 'Recursos', 'Información'][j]),
+                        label: Text(
+                          ['Letra', 'Estructura', 'Recursos', 'Información'][j],
+                        ),
                         selected: tab == j,
-                        onSelected: (_) => setState(() => tab = j),
+                        onSelected: (_) {
+                          if (tab == j) return;
+                          setState(() => tab = j);
+                          db.onTabChanged();
+                        },
                       ),
                   ],
                 ),
@@ -284,7 +291,9 @@ class _SongViewState extends State<SongView> {
                     ),
                 ] else if (tab == 0)
                   score(c, r['score'], n, size, chords)
-                else if (tab == 1) ...[
+                else if (tab == 1)
+                  songStructure(c, r, size)
+                else if (tab == 2) ...[
                   if (links.isEmpty) const Text('Aún no se agregaron enlaces.'),
                   for (final link in links)
                     line(

@@ -41,11 +41,19 @@ class Store extends ChangeNotifier {
   bool get guest => user == null;
   String get scope => user ?? 'public';
   Timer? timer;
+  Timer? _delayed;
+  Future<void>? _inFlight;
+  DateTime? _lastRead;
+  int _generation = 0;
   RealtimeChannel? channel;
   List<RowData> all(String kind) => records.values
       .where((v) => v['kind'] == kind && (admin || v['status'] != 'Borrador'))
       .toList();
   void load() {
+    _generation++;
+    _delayed?.cancel();
+    _lastRead = null;
+    _inFlight = null;
     timer?.cancel();
     if (channel != null) client.removeChannel(channel!);
     user = client.auth.currentUser?.id;
@@ -65,20 +73,52 @@ class Store extends ChangeNotifier {
             event: PostgresChangeEvent.all,
             schema: 'public',
             table: 'nb4_content',
-            callback: (_) => refresh(),
+            callback: (_) => onContentChanged(),
           )
           .subscribe();
     }
     timer = Timer.periodic(const Duration(minutes: 1), (timer) {
       notifyListeners();
-      if (offline || timer.tick % 15 == 0) refresh();
+      if (offline) refresh();
     });
     notifyListeners();
   }
 
   void changed() => notifyListeners();
-  Future<void> refresh() async {
+  void onTabChanged() {
+    if (_inFlight != null || (_delayed?.isActive ?? false)) return;
+    if (_lastRead != null &&
+        DateTime.now().difference(_lastRead!) < const Duration(seconds: 20)) {
+      return;
+    }
+    unawaited(refresh());
+  }
+
+  // A monthly schedule can produce dozens of Realtime messages in one burst.
+  void onContentChanged() {
+    _delayed?.cancel();
+    _delayed = Timer(const Duration(milliseconds: 800), () async {
+      final generation = _generation;
+      await _inFlight;
+      if (generation == _generation && !(_delayed?.isActive ?? false)) {
+        await refresh();
+      }
+    });
+  }
+
+  Future<void> refresh() {
+    _delayed?.cancel();
+    final generation = _generation;
+    return _inFlight ??= readContent().whenComplete(() {
+      if (generation != _generation) return;
+      _lastRead = DateTime.now();
+      _inFlight = null;
+    });
+  }
+
+  Future<void> readContent() async {
     final id = user;
+    final generation = _generation;
 
     try {
       final role = id == null
@@ -88,7 +128,7 @@ class Store extends ChangeNotifier {
                 .select('role')
                 .eq('id', id)
                 .maybeSingle();
-      if (user != id) return;
+      if (generation != _generation) return;
       final rows = <RowData>[];
       for (int i = 0; ; i += 500) {
         final batch = await client
@@ -99,7 +139,7 @@ class Store extends ChangeNotifier {
         rows.addAll(batch);
         if (batch.length < 500) break;
       }
-      if (user != id) return;
+      if (generation != _generation) return;
       admin = role?['role'] == 'admin';
       // A draft has a separate public schedule entry without songs or notes.
       records = {
@@ -115,9 +155,18 @@ class Store extends ChangeNotifier {
       offline = false;
       await cache();
     } catch (_) {
-      if (user == id) offline = true;
+      if (generation == _generation) offline = true;
     }
-    notifyListeners();
+    if (generation == _generation) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    timer?.cancel();
+    _delayed?.cancel();
+    if (channel != null) client.removeChannel(channel!);
+    super.dispose();
   }
 
   List<String> flags(String k) => prefs.getStringList('$scope-$k') ?? [];

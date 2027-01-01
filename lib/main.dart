@@ -13,6 +13,7 @@ part 'store.dart';
 part 'program.dart';
 part 'pages.dart';
 part 'song.dart';
+part 'structure.dart';
 part 'edit.dart';
 
 const green = Color(0xff29e39a),
@@ -173,7 +174,12 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   int tab = 0;
-  void go(int i) => setState(() => tab = i);
+  void go(int i) {
+    if (tab == i) return;
+    setState(() => tab = i);
+    db.onTabChanged();
+  }
+
   @override
   Widget build(BuildContext context) => reactive((c) {
     final wide = MediaQuery.sizeOf(c).width >= 930;

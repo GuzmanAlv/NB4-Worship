@@ -1,7 +1,7 @@
 name: nb4_worship
 description: "Cancionero y agenda de NB4 Worship"
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
-version: 1.1.4+8
+version: 1.2.0+9
 environment:
   sdk: ^3.12.2
 dependencies:

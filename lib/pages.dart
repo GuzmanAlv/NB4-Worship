@@ -83,14 +83,83 @@ Widget songTile(BuildContext c, RowData r, {RowData? set, int? index}) {
   );
 }
 
-Widget eventTile(RowData e) => line(
-  e['title'],
-  e['slot'] == 'Ensayo'
-      ? Icons.mic_none_rounded
-      : Icons.calendar_today_outlined,
-  () => setPage(e),
-  sub: '${when(e)} · ${e["status"]}',
-);
+Widget eventTile(RowData e) {
+  final rehearsal = e['slot'] == 'Ensayo';
+  final colors = rehearsal
+      ? const [Color(0xff9666ef), Color(0xff6336bc)]
+      : const [Color(0xff37efae), Color(0xff17b780)];
+  final time = e['time'] as String;
+  return Material(
+    type: MaterialType.transparency,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(15),
+      onTap: () => setPage(e),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        child: Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: colors,
+                ),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(
+                rehearsal ? Icons.mic_rounded : Icons.church_rounded,
+                semanticLabel: rehearsal ? 'Ensayo' : 'Culto',
+                color: rehearsal ? Colors.white : const Color(0xff063f2f),
+                size: 27,
+              ),
+            ),
+            gap(12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    e['title'],
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  gap(3),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 2,
+                    children: [
+                      if (time.isNotEmpty)
+                        Text(
+                          time,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      Text(pretty(e['date'])),
+                    ],
+                  ),
+                  gap(3),
+                  Text(
+                    e['status'],
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            gap(4),
+            const Icon(Icons.chevron_right_rounded, size: 20, color: muted),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
 class Home extends StatelessWidget {
   final void Function(int) go;
