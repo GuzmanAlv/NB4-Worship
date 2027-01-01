@@ -52,7 +52,7 @@ void main() {
       ),
     );
     const raw =
-        'Intro\nVerso 1\n  Solo voces\n\nVerso 2\nPre-coro → Coro\nCoro\nPuente ×2';
+        'Intro\nVerso 1\n  Solo voces\n\nVerso 2\nPre-coro / Coro//Coro\nPuente ×2';
     await t.enterText(find.byType(TextField), raw);
     await t.pumpAndSettle();
     await t.tap(find.widgetWithText(ActionChip, 'Coro'));
@@ -70,6 +70,13 @@ void main() {
     );
     expect(span.toPlainText(), raw);
     final labels = span.children!.whereType<TextSpan>();
+    for (final separator in ['/', '//']) {
+      expect(
+        labels.singleWhere((s) => s.text == separator).style!.color,
+        green,
+      );
+      expect(find.widgetWithText(ActionChip, separator), findsNothing);
+    }
     expect(labels.where((s) => s.text == 'Coro').length, 2);
     expect(
       labels

@@ -5,6 +5,10 @@ final sectionNames = RegExp(
   r'\b(?:introducci[oó]n|intro|verso|estrofa|pre[ -]?coro|post[ -]?coro|coro|estribillo|puente|interludio|instrumental|solo|final|coda|outro|refr[aá]n|vamp|verse|chorus|bridge)(?:[ \t]*\d+)?\b',
   caseSensitive: false,
 );
+final _structureHighlights = RegExp(
+  sectionNames.pattern + r'|/+',
+  caseSensitive: false,
+);
 String sectionKey(String label) =>
     fold(label).replaceAll(RegExp(r'[ \t-]'), '');
 
@@ -29,7 +33,7 @@ TextSpan structureText(
 ) {
   final spans = <TextSpan>[];
   var start = 0;
-  for (final m in sectionNames.allMatches(raw)) {
+  for (final m in _structureHighlights.allMatches(raw)) {
     if (m.start > start) {
       spans.add(TextSpan(text: raw.substring(start, m.start)));
     }
@@ -39,7 +43,10 @@ TextSpan structureText(
         text: label,
         style: TextStyle(
           fontWeight: FontWeight.bold,
-          color: sectionColor(c, colors[sectionKey(label)]),
+          color: sectionColor(
+            c,
+            label.startsWith('/') ? 'Verde' : colors[sectionKey(label)],
+          ),
         ),
       ),
     );
