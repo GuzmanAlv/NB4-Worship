@@ -9,27 +9,38 @@ import android.app.NotificationManager
 import android.util.Log
 
 class MainActivity : FlutterActivity() {
-    private var waiting: MethodChannel.Result? = null
+    private var waiting: Pair<Boolean,MethodChannel.Result>? = null
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         MethodChannel(engine.dartExecutor.binaryMessenger, "nb4/reminders").setMethodCallHandler { call, result ->
-            val enable = call.arguments == true
+            val test = call.method == "test"
+            if (!test && call.method != "set") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            val enable = test || call.arguments == true
             if(enable && Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
                 if(waiting!=null) result.success("Permiso pendiente") else {
-                    waiting=result
+                    waiting=test to result
                     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),501)
                 }
             } else {
-                updateReminders(enable, result)
+                updateReminders(enable, test, result)
             }
         }
     }
-    private fun updateReminders(enable: Boolean, result: MethodChannel.Result) {
+    private fun updateReminders(enable: Boolean, test: Boolean, result: MethodChannel.Result) {
         if (enable && !getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
             result.success("Activa las notificaciones de NB4 Worship en Ajustes de Android.")
             return
         }
         try {
+            if (test) {
+                val shown = Reminder().show(applicationContext, "nb4-test",
+                    "NB4 Worship · Prueba", "Solo este dispositivo recibe esta notificación.")
+                result.success(if (shown) "ok" else "Activa el canal Ensayos y cultos en Ajustes de Android.")
+                return
+            }
             Refresh.configure(applicationContext, enable)
             result.success("ok")
         } catch (e: RuntimeException) {
@@ -44,8 +55,8 @@ class MainActivity : FlutterActivity() {
             val pending = waiting
             waiting=null
             if (pending != null) {
-                if (allow) updateReminders(true, pending)
-                else pending.success("Activa las notificaciones de NB4 Worship en Ajustes de Android.")
+                if (allow) updateReminders(true, pending.first, pending.second)
+                else pending.second.success("Activa las notificaciones de NB4 Worship en Ajustes de Android.")
             }
         }
     }

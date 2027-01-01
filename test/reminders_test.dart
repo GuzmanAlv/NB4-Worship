@@ -22,6 +22,20 @@ void main() {
   });
 
   test(
+    'La prueba solo llama al aviso local y no toca la programación',
+    () async {
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        expect(call.arguments, isNull);
+        return 'ok';
+      });
+      expect(await testNotification(), 'ok');
+      expect(calls, ['test']);
+    },
+  );
+
+  test(
     'Android conserva la respuesta sobre permisos y la desactivación',
     () async {
       messenger.setMockMethodCallHandler(channel, (call) async {

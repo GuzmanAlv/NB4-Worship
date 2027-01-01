@@ -26,6 +26,18 @@ window.nb4Length = async id => {
       }}});
   });
 };
+window.nb4TestNotification=async ()=>{
+ if(!('Notification' in window)||!navigator.serviceWorker)
+   return 'Este navegador no admite avisos. En iPhone, abre la web desde su icono en Inicio.';
+ if(Notification.permission!=='granted'&&await Notification.requestPermission()!=='granted')
+   return 'Permite las notificaciones en los ajustes de este dispositivo.';
+ const reg=await navigator.serviceWorker.ready;
+ await reg.showNotification('NB4 Worship · Prueba',{
+   body:'Solo este dispositivo recibe esta notificación.',tag:'nb4-test',
+   icon:'/icons/Icon-192.png',vibrate:[200,100,200]
+ });
+ return 'ok';
+};
 const service='https://fwwjylcjtudozrenzcdw.supabase.co/functions/v1/nb4';
 window.nb4Reminders=async enabled=>{
  if(!('PushManager'in window)||!('Notification'in window)||!navigator.serviceWorker)return 'En iPhone añade la web a Inicio y ábrela desde su icono.';

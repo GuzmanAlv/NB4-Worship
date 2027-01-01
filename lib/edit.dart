@@ -85,7 +85,6 @@ void editSong([RowData? old]) {
       'score',
       'links',
       'notes',
-      'structure',
       'category',
       'bpm',
     ])
@@ -93,6 +92,7 @@ void editSong([RowData? old]) {
     'duration': TextEditingController(text: duration(r['seconds'])),
   };
   final ctl = fields['score']!;
+  final structure = StructureController(r);
   bool preview = false;
   String? measured, requested;
   int? seconds;
@@ -368,10 +368,10 @@ void editSong([RowData? old]) {
               ),
               section('Estructura'),
               const Text(
-                'Escribe una parte por línea, en orden. Usa ×2 para indicar dos repeticiones.',
+                'Escribe o pega el texto libremente. Toca el nombre de una sección debajo del texto para cambiar su color.',
               ),
               gap(8),
-              structureEditor(fields['structure']!),
+              structureEditor(structure),
               input('Notas musicales', fields['notes']!, lines: 2),
               FilledButton(
                 onPressed: loading
@@ -444,6 +444,8 @@ void editSong([RowData? old]) {
                           {
                             ...r,
                             ...v,
+                            'structure': structure.text,
+                            'structureColors': structure.colors,
                             'score': normalizeScore(v['score']!),
                             'seconds':
                                 int.parse(d.split(':').first) * 60 +

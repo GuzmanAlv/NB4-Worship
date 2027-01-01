@@ -19,14 +19,17 @@ Future<int?> readLength(String id) async {
   }
 }
 
-Future<String> reminders(bool enabled) async {
+Future<String> reminders(bool enabled) => _notification('set', enabled);
+Future<String> testNotification() => _notification('test', null);
+
+Future<String> _notification(String method, bool? enabled) async {
   if (defaultTargetPlatform == TargetPlatform.iOS) {
     return 'Usa la web desde la pantalla de inicio para activar los avisos.';
   }
   try {
     return await const MethodChannel(
           'nb4/reminders',
-        ).invokeMethod<String>('set', enabled) ??
+        ).invokeMethod<String>(method, enabled) ??
         'Permiso no disponible';
   } on MissingPluginException {
     return 'Los recordatorios no están disponibles en esta instalación.';

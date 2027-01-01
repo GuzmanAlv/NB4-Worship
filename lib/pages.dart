@@ -824,6 +824,19 @@ Widget more(BuildContext c) => ListView(
         }
       },
     ),
+    line(
+      'Probar notificación',
+      Icons.notifications_active_outlined,
+      () async {
+        final result = await testNotification();
+        say(
+          result == 'ok'
+              ? 'Prueba enviada. Revisa las notificaciones de este dispositivo.'
+              : result,
+        );
+      },
+      sub: 'Solo en este dispositivo. No cambia tus recordatorios.',
+    ),
     line('Sincronizar ahora', Icons.sync, db.refresh),
     gap(50),
   ],

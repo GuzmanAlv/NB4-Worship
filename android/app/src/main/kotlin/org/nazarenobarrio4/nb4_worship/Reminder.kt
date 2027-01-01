@@ -95,18 +95,25 @@ class Reminder: BroadcastReceiver(){
         val prefs=c.store()
         if(!prefs.getBoolean("enabled",false)||prefs.getBoolean("done:"+id,false))return
         val data=JSONArray(prefs.getString(id,null)?:return)
+        if (show(c,id,data.getString(0),data.getString(1))) {
+            prefs.edit().putBoolean("done:"+id,true).remove(id).apply()
+        }
+    }
+
+    fun show(c:Context,id:String,title:String,message:String):Boolean {
         val manager=c.getSystemService(NotificationManager::class.java)
-        if(!manager.areNotificationsEnabled())return
+        if(!manager.areNotificationsEnabled())return false
         val channel="ministerio"
         val builder=if(Build.VERSION.SDK_INT>=26){
             manager.createNotificationChannel(NotificationChannel(channel,"Ensayos y cultos",NotificationManager.IMPORTANCE_HIGH).apply{enableVibration(true)})
+            if(manager.getNotificationChannel(channel)?.importance==NotificationManager.IMPORTANCE_NONE)return false
             Notification.Builder(c,channel)
         }else Notification.Builder(c).setDefaults(Notification.DEFAULT_ALL)
-        val body=data.getString(1).ifEmpty{"NB4 Worship"}
+        val body=message.ifEmpty{"NB4 Worship"}
         val open=PendingIntent.getActivity(c,0,Intent(c,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)
-        manager.notify(id.hashCode(),builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(data.getString(0)).setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
+        manager.notify(id,id.hashCode(),builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(title).setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(open).setAutoCancel(true).build())
-        prefs.edit().putBoolean("done:"+id,true).remove(id).apply()
+        return true
     }
 }

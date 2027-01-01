@@ -1,62 +1,167 @@
 part of 'main.dart';
 
-List<({String name, int times})> structureSteps(String raw) {
-  final steps = <({String name, int times})>[];
-  final repeat = RegExp(r'^(.+?)\s*[x×]\s*([1-9]\d*)$', caseSensitive: false);
-  for (final line in const LineSplitter().convert(raw)) {
-    final text = line.trim();
-    if (text.isEmpty) continue;
-    final m = repeat.firstMatch(text);
-    final times = int.tryParse(m?[2] ?? '');
-    final name = times == null ? text : m![1]!.trim();
-    if (steps.isNotEmpty && fold(steps.last.name) == fold(name)) {
-      final prev = steps.removeLast();
-      steps.add((name: prev.name, times: prev.times + (times ?? 1)));
-    } else {
-      steps.add((name: name, times: times ?? 1));
+// Only annotate the text. Never replace, number or merge the author's lines.
+final sectionNames = RegExp(
+  r'\b(?:introducci[oó]n|intro|verso|estrofa|pre[ -]?coro|post[ -]?coro|coro|estribillo|puente|interludio|instrumental|solo|final|coda|outro|refr[aá]n|vamp|verse|chorus|bridge)(?:[ \t]*\d+)?\b',
+  caseSensitive: false,
+);
+String sectionKey(String label) =>
+    fold(label).replaceAll(RegExp(r'[ \t-]'), '');
+
+const _shades = {
+  'Verde': (green, Color(0xff006849)),
+  'Azul': (Color(0xff81caff), Color(0xff005da6)),
+  'Violeta': (Color(0xffc5a1ff), Color(0xff6d32b0)),
+  'Ámbar': (Color(0xffffc465), Color(0xff905100)),
+  'Rosa': (Color(0xffff9cbe), Color(0xffa81b59)),
+};
+
+Color sectionColor(BuildContext c, Object? shade) {
+  final pair = _shades[shade] ?? _shades['Verde']!;
+  return Theme.of(c).brightness == Brightness.dark ? pair.$1 : pair.$2;
+}
+
+TextSpan structureText(
+  BuildContext c,
+  String raw,
+  Map colors,
+  TextStyle? style,
+) {
+  final spans = <TextSpan>[];
+  var start = 0;
+  for (final m in sectionNames.allMatches(raw)) {
+    if (m.start > start) {
+      spans.add(TextSpan(text: raw.substring(start, m.start)));
     }
-  }
-  return steps;
-}
-
-Widget structureEditor(TextEditingController ctl) {
-  void append(String part) {
-    final before = ctl.text.trimRight();
-    final text = before.isEmpty ? part : '$before\n$part';
-    ctl.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
-  }
-
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Wrap(
-        spacing: 6,
-        runSpacing: 4,
-        children: [
-          for (final part in [
-            'Intro',
-            'Estrofa',
-            'Pre-coro',
-            'Coro',
-            'Puente',
-            'Instrumental',
-            'Final',
-          ])
-            ActionChip(label: Text(part), onPressed: () => append(part)),
-        ],
+    final label = m[0]!;
+    spans.add(
+      TextSpan(
+        text: label,
+        style: TextStyle(
+          fontWeight: FontWeight.bold,
+          color: sectionColor(c, colors[sectionKey(label)]),
+        ),
       ),
-      gap(10),
-      input('Orden de la canción', ctl, lines: 4),
-    ],
-  );
+    );
+    start = m.end;
+  }
+  spans.add(TextSpan(text: raw.substring(start)));
+  return TextSpan(style: style, children: spans);
 }
+
+class StructureController extends TextEditingController {
+  StructureController(RowData r)
+    : colors = Map<String, dynamic>.from(r['structureColors'] ?? {}),
+      super(text: r['structure'] ?? '');
+  final Map<String, dynamic> colors;
+  void paintLabel(String label, String shade) {
+    colors[sectionKey(label)] = shade;
+    notifyListeners();
+  }
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    if (withComposing &&
+        value.isComposingRangeValid &&
+        !value.composing.isCollapsed) {
+      return super.buildTextSpan(
+        context: context,
+        style: style,
+        withComposing: true,
+      );
+    }
+    return structureText(context, text, colors, style);
+  }
+}
+
+Widget structureEditor(StructureController ctl) => Column(
+  crossAxisAlignment: CrossAxisAlignment.stretch,
+  children: [
+    TextField(
+      controller: ctl,
+      minLines: 6,
+      maxLines: null,
+      style: const TextStyle(height: 1.5),
+      decoration: const InputDecoration(
+        alignLabelWithHint: true,
+        labelText: 'Estructura de la canción',
+        hintText:
+            'Intro\nVerso 1\nEntra la voz principal\nPrecoro\nCoro ×2\nPuente',
+      ),
+    ),
+    ValueListenableBuilder<TextEditingValue>(
+      valueListenable: ctl,
+      builder: (c, value, _) {
+        final labels = <String, String>{};
+        for (final match in sectionNames.allMatches(value.text)) {
+          final name = match[0]!;
+          labels.putIfAbsent(sectionKey(name), () => name);
+        }
+        if (labels.isEmpty) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Wrap(
+            spacing: 7,
+            runSpacing: 6,
+            children: [
+              for (final entry in labels.entries)
+                ActionChip(
+                  avatar: Icon(
+                    Icons.palette_outlined,
+                    color: sectionColor(c, ctl.colors[entry.key]),
+                    size: 18,
+                  ),
+                  label: Text(entry.value),
+                  onPressed: () async {
+                    final choice = await showModalBottomSheet<String>(
+                      context: c,
+                      showDragHandle: true,
+                      useSafeArea: true,
+                      builder: (sheet) => SafeArea(
+                        child: ListView(
+                          shrinkWrap: true,
+                          children: [
+                            ListTile(
+                              title: title('Color de ${entry.value}', 19),
+                            ),
+                            for (final shade in _shades.keys)
+                              ListTile(
+                                leading: Icon(
+                                  Icons.circle,
+                                  color: sectionColor(sheet, shade),
+                                ),
+                                title: Text(shade),
+                                trailing:
+                                    (ctl.colors[entry.key] ?? 'Verde') == shade
+                                    ? const Icon(Icons.check)
+                                    : null,
+                                onTap: () => Navigator.pop(sheet, shade),
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
+                    if (choice != null && c.mounted) {
+                      ctl.paintLabel(entry.value, choice);
+                    }
+                  },
+                ),
+            ],
+          ),
+        );
+      },
+    ),
+    gap(),
+  ],
+);
 
 Widget songStructure(BuildContext c, RowData r, double size) {
-  final steps = structureSteps(r['structure'] ?? '');
-  if (steps.isEmpty) {
+  final String raw = r['structure'] ?? '';
+  if (raw.trim().isEmpty) {
     return box(
       c,
       Column(
@@ -73,52 +178,16 @@ Widget songStructure(BuildContext c, RowData r, double size) {
       ),
     );
   }
-  return Column(
-    children: [
-      for (final (i, step) in steps.indexed) ...[
-        box(
-          c,
-          Row(
-            children: [
-              Text(
-                (i + 1).toString().padLeft(2, '0'),
-                style: TextStyle(color: accent(c), fontWeight: FontWeight.bold),
-              ),
-              gap(14),
-              Expanded(
-                child: Text(
-                  step.name,
-                  style: TextStyle(fontSize: size, fontWeight: FontWeight.w600),
-                ),
-              ),
-              if (step.times > 1) ...[
-                gap(8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: accent(c).withValues(alpha: .13),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    '×${step.times}',
-                    semanticsLabel: '${step.times} veces',
-                    style: TextStyle(
-                      color: accent(c),
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          padding: 14,
-        ),
-        gap(8),
-      ],
-    ],
+  return Text.rich(
+    structureText(
+      c,
+      raw,
+      r['structureColors'] ?? {},
+      Theme.of(c).textTheme.bodyLarge!.copyWith(
+        fontSize: size,
+        height: 1.55,
+        decoration: TextDecoration.none,
+      ),
+    ),
   );
 }

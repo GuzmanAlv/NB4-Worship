@@ -40,23 +40,46 @@ void main() {
     await store.refresh();
     expect(store.count, 3);
   });
-  test(
-    'Agrupa solo repeticiones consecutivas y respeta nombres personalizados',
-    () {
-      final steps = structureSteps(
-        'Estrofa 1\nCoro\nCoro\nPuente x2\nCoro ×3\nFinal a capela',
-      );
-      expect(steps.map((s) => s.name), [
-        'Estrofa 1',
-        'Coro',
-        'Puente',
-        'Coro',
-        'Final a capela',
-      ]);
-      expect(steps.map((s) => s.times), [1, 2, 2, 3, 1]);
-      expect(structureSteps(''), isEmpty);
-    },
-  );
+  testWidgets('Texto libre y color independiente por sección', (t) async {
+    final ctl = StructureController({});
+    addTearDown(ctl.dispose);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: Scaffold(
+          body: SingleChildScrollView(child: structureEditor(ctl)),
+        ),
+      ),
+    );
+    const raw =
+        'Intro\nVerso 1\n  Solo voces\n\nVerso 2\nPre-coro → Coro\nCoro\nPuente ×2';
+    await t.enterText(find.byType(TextField), raw);
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(ActionChip, 'Coro'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Azul'));
+    await t.pumpAndSettle();
+    final copy = StructureController({
+      'structure': ctl.text,
+      'structureColors': ctl.colors,
+    });
+    addTearDown(copy.dispose);
+    final span = copy.buildTextSpan(
+      context: t.element(find.byType(TextField)),
+      withComposing: false,
+    );
+    expect(span.toPlainText(), raw);
+    final labels = span.children!.whereType<TextSpan>();
+    expect(labels.where((s) => s.text == 'Coro').length, 2);
+    expect(
+      labels
+          .where((s) => s.text == 'Coro')
+          .every((s) => s.style?.color == const Color(0xff81caff)),
+      isTrue,
+    );
+    expect(labels.firstWhere((s) => s.text == 'Verso 1').style!.color, green);
+    expect(sectionKey('Pre-coro'), sectionKey('Precoro'));
+  });
   testWidgets('Agenda en ancho reducido y con fuente grande', (t) async {
     t.view.physicalSize = const Size(320, 850);
     t.view.devicePixelRatio = 1;
@@ -109,8 +132,11 @@ void main() {
     await t.pumpWidget(const MaterialApp(home: SongView('s0', ['s0'])));
     await t.tap(find.text('Estructura'));
     await t.pumpAndSettle();
-    expect(find.text('×2'), findsNWidgets(2));
-    expect(find.text('Final'), findsOneWidget);
+    expect(
+      find.text('Estrofa x2\nCoro\nCoro\nFinal', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text('01'), findsNothing);
     expect(find.text('Editar canción'), findsNothing);
   });
 }
