@@ -83,6 +83,36 @@ Widget songTile(BuildContext c, RowData r, {RowData? set, int? index}) {
   );
 }
 
+Widget statusBadge(String status) => Builder(
+  builder: (c) {
+    final dark = Theme.of(c).brightness == Brightness.dark;
+    final color = switch (status) {
+      'Publicado' => dark ? green : const Color(0xff006342),
+      'Borrador' => dark ? const Color(0xffffc565) : const Color(0xff854600),
+      'Realizado' => dark ? const Color(0xff89c7ff) : const Color(0xff124e96),
+      _ => dark ? const Color(0xffc2ccc8) : const Color(0xff41534c),
+    };
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: .12),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Text(
+          status,
+          style: TextStyle(
+            color: color,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+  },
+);
+
 Widget eventTile(RowData e) {
   final rehearsal = e['slot'] == 'Ensayo';
   final colors = rehearsal
@@ -142,13 +172,7 @@ Widget eventTile(RowData e) {
                     ],
                   ),
                   gap(3),
-                  Text(
-                    e['status'],
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
+                  statusBadge(eventStatus(e, now)),
                 ],
               ),
             ),
@@ -177,7 +201,6 @@ class Home extends StatelessWidget {
             ),
         songs = db.songs(e),
         v = verse(now);
-    final rehearsal = upcoming.where((e) => e['slot'] == 'Ensayo').firstOrNull;
     final notice = db.all('notice').lastOrNull;
     final hero = Container(
       width: double.infinity,
@@ -272,12 +295,7 @@ class Home extends StatelessWidget {
         section('En la agenda', action: 'Ver mes', onTap: () => go(1)),
         box(
           c,
-          Column(
-            children: [
-              if (rehearsal != null) eventTile(rehearsal),
-              for (final r in events.skip(1).take(2)) eventTile(r),
-            ],
-          ),
+          Column(children: [for (final r in upcoming.take(5)) eventTile(r)]),
           padding: 8,
         ),
         section('Versículo del día'),
@@ -518,7 +536,11 @@ class Sets extends StatelessWidget {
     final rows =
         db
             .all('event')
-            .where((r) => r['linked'] == null && r['status'] != 'Pendiente')
+            .where(
+              (r) =>
+                  (r['items'] as List).isNotEmpty &&
+                  (r['linked'] == null || (db.admin && finished(r, now))),
+            )
             .toList()
           ..sort((a, b) => b['date'].compareTo(a['date']));
     return ListView(
@@ -544,10 +566,18 @@ void setPage(RowData initial) => push(
       return page('Repertorio', [const Text('Pendiente de publicación')]);
     }
     final list = db.songs(e);
+    final done = finished(e, now);
+    final source = db.records[e['linked']] ?? e;
     return page(e['title'], [
       Text(when(e)),
       gap(),
-      title(e['status']),
+      statusBadge(eventStatus(e, now)),
+      if (done && e['status'] == 'Borrador')
+        const Text('Borrador privado · No se publicó este repertorio.'),
+      if (e['time'] != '')
+        Text(
+          'Fin previsto · ${eventEnd(e).toIso8601String().substring(11, 16)}',
+        ),
       Text(total(e)),
       gap(),
       if ((e['notes'] ?? '') != '') Text(e['notes']),
@@ -555,7 +585,7 @@ void setPage(RowData initial) => push(
         Wrap(
           spacing: 8,
           children: [
-            if (db.admin && list.length > 1)
+            if (db.admin && !done && list.length > 1)
               ActionChip(
                 avatar: const Icon(Icons.reorder_rounded),
                 label: const Text('Ordenar canciones'),
@@ -586,19 +616,38 @@ void setPage(RowData initial) => push(
         songTile(c, list[i], index: i, set: e),
       gap(),
       if (db.admin) ...[
+        if (!done && publication(source) == 'Borrador')
+          FilledButton.icon(
+            icon: const Icon(Icons.publish_rounded),
+            label: const Text('Publicar repertorio'),
+            onPressed: () async {
+              if (await db.program([
+                {...source, 'status': 'Publicado'},
+              ])) {
+                say('Repertorio publicado');
+              }
+            },
+          ),
         FilledButton(
-          onPressed: () => editSet(db.records[e['linked']] ?? e),
-          child: const Text('Editar repertorio'),
+          onPressed: () => editSet(done ? e : source),
+          child: Text(
+            done ? 'Corregir canciones interpretadas' : 'Editar repertorio',
+          ),
         ),
         TextButton(
           onPressed: () => newEvent(copy: e),
           child: const Text('Duplicar para otra fecha'),
         ),
-        if (e['linked'] != null)
+        if (e['linked'] != null && !done) ...[
+          TextButton(
+            onPressed: () => changePracticeDuration(c, e),
+            child: const Text('Duración del ensayo'),
+          ),
           TextButton(
             onPressed: () => reschedule(c, e),
             child: const Text('Reprogramar ensayo'),
           ),
+        ],
         if (e['linked'] == null && e['slot'] != 'Sábado')
           TextButton(
             onPressed: () => removeRecord(e),

@@ -1,5 +1,40 @@
 part of 'main.dart';
 
+int eventMinutes(RowData e) => e['minutes'] as int? ?? 90;
+
+DateTime eventEnd(RowData e) {
+  final date = DateTime.parse(e['date']);
+  final time = (e['time'] ?? '').toString().split(':');
+  if (time.length != 2) return DateTime(date.year, date.month, date.day + 1);
+  return DateTime(
+    date.year,
+    date.month,
+    date.day,
+    int.parse(time.first),
+    int.parse(time.last) + eventMinutes(e),
+  );
+}
+
+// Completion follows the church clock, independently of draft visibility.
+bool finished(RowData e, DateTime at) =>
+    e['status'] == 'Realizado' || !at.isBefore(eventEnd(e));
+
+String publication(RowData e) {
+  if ((e['items'] as List).isEmpty) return 'Pendiente';
+  return e['status'] == 'Publicado' || e['status'] == 'Realizado'
+      ? 'Publicado'
+      : 'Borrador';
+}
+
+String eventStatus(RowData e, DateTime at) =>
+    finished(e, at) ? 'Realizado' : publication(e);
+
+List performed(RowData e) =>
+    (e['status'] == 'Realizado' || e['confirmed'] == true) &&
+        e['played'] != null
+    ? e['played']
+    : e['items'];
+
 String slotTime(String date, String slot) => switch (slot) {
   'Sábado' => '20:00',
   'Mañana' => '09:00',
@@ -29,7 +64,7 @@ List<RowData> practices(RowData e) {
     )..addAll({
       'linked': e['id'],
       'items': e['items'],
-      'status': e['status'] == 'Realizado' ? 'Publicado' : e['status'],
+      'status': publication(e),
     });
   }
 
@@ -51,9 +86,13 @@ List<RowData> practices(RowData e) {
 ({List<RowData> put, List<RowData> drop}) plan(
   Map<String, RowData> records,
   List<RowData> edits,
-  List<RowData> deleted,
-) {
-  final put = <String, RowData>{for (final e in edits) e['id']: e};
+  List<RowData> deleted, {
+  DateTime? at,
+}) {
+  final put = <String, RowData>{
+    for (final e in edits)
+      e['id']: {...e, if (e['status'] != 'Realizado') 'status': publication(e)},
+  };
   final drop = <String, RowData>{for (final e in deleted) e['id']: e};
   final services = {...records, ...put}
     ..removeWhere(
@@ -61,7 +100,14 @@ List<RowData> practices(RowData e) {
           drop.containsKey(k) || v['kind'] != 'event' || v['linked'] != null,
     );
   final affected = <String>{};
-  for (final e in [...edits, ...deleted]) {
+  for (final e in [...put.values, ...deleted]) {
+    if (at != null &&
+        records.containsKey(e['id']) &&
+        finished(records[e['id']]!, at) &&
+        !drop.containsKey(e['id']) &&
+        finished(e, at)) {
+      continue;
+    }
     affected.addAll(practices(e).map<String>((p) => p['id']));
     final monday = sharedMonday(e);
     if (monday == null || drop.containsKey(e['id'])) continue;
@@ -71,13 +117,14 @@ List<RowData> practices(RowData e) {
           !records.containsKey(e['id']) && e['status'] == 'Pendiente';
       final source = copyExisting ? other : e,
           target = copyExisting ? e : other;
-      if (target['status'] == 'Realizado') continue;
+      if (target['status'] == 'Realizado' ||
+          (at != null && finished(target, at))) {
+        continue;
+      }
       final row = {
         ...target,
         'items': source['items'],
-        'status': source['status'] == 'Realizado'
-            ? 'Publicado'
-            : source['status'],
+        'status': publication(source),
       };
       put[row['id']] = services[row['id']] = row;
     }
@@ -95,6 +142,11 @@ List<RowData> practices(RowData e) {
         }
       }
       final prior = records[id];
+      if (prior != null && at != null && finished(prior, at)) {
+        generated[id] = {...prior};
+        continue;
+      }
+      if (prior?['minutes'] != null) p['minutes'] = prior!['minutes'];
       if (prior != null && prior['customTime'] == true) {
         p.addAll({
           'date': prior['date'],
@@ -112,6 +164,43 @@ List<RowData> practices(RowData e) {
     }
   }
   return (put: put.values.toList(), drop: drop.values.toList());
+}
+
+Future<void> changePracticeDuration(BuildContext c, RowData e) async {
+  final controller = TextEditingController(text: eventMinutes(e).toString());
+  final length = await showDialog<int>(
+    context: c,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Duración del ensayo'),
+      content: TextField(
+        controller: controller,
+        keyboardType: TextInputType.number,
+        decoration: const InputDecoration(labelText: 'Minutos · 1 a 1440'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () =>
+              Navigator.pop(ctx, int.tryParse(controller.text.trim()) ?? 0),
+          child: const Text('Guardar'),
+        ),
+      ],
+    ),
+  );
+  if (length == null) return;
+  if (length < 1 || length > 1440) {
+    say('Indica una duración entre 1 y 1440 minutos.');
+    return;
+  }
+  final current = db.records[e['id']];
+  if (current != null && db.admin) {
+    await db.save([
+      {...current, 'minutes': length},
+    ]);
+  }
 }
 
 Future<void> reschedule(BuildContext c, RowData e) async {

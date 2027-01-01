@@ -679,11 +679,13 @@ void reorderSet(RowData source) {
 
 void editSet(RowData src, {bool fresh = false}) {
   final r = RowData.from(src);
+  final done = !fresh && finished(r, now);
+  final minutes = TextEditingController(text: eventMinutes(r).toString());
   final name = TextEditingController(text: r['title']),
       notes = TextEditingController(text: r['notes'] ?? ''),
       time = TextEditingController(text: r['time']);
   final ids = List<String>.from(r['items']),
-      played = Set<String>.from(r['played'] ?? ids);
+      played = Set<String>.from(performed(r));
   String q = '';
   push(
     StatefulBuilder(
@@ -699,7 +701,8 @@ void editSet(RowData src, {bool fresh = false}) {
             );
         return page('Preparar evento', [
           input('Nombre', name),
-          if (fresh || r['slot'] == 'Especial' || r['slot'] == 'Ensayo') ...[
+          if (r['linked'] == null &&
+              (fresh || r['slot'] == 'Especial' || r['slot'] == 'Ensayo')) ...[
             line(pretty(r['date']), Icons.calendar_month, () async {
               final date = await chooseDate(c, r['date']);
               if (date != null) set(() => r['date'] = date);
@@ -710,23 +713,30 @@ void editSet(RowData src, {bool fresh = false}) {
               'Culto',
               'Vigilia',
               'Reunión',
-            ], (v) => r['slot'] = v),
+            ], (v) => set(() => r['slot'] = v)),
           ],
           input('Hora · HH:mm (opcional)', time),
+          input('Duración del evento en minutos', minutes),
+          const Text(
+            'Al terminar se marcará como realizado. Sin hora, se cerrará al finalizar el día.',
+          ),
           input('Lugar e indicaciones', notes, lines: 2),
-          pick('Estado', r['status'], [
-            'Pendiente',
-            'Borrador',
-            'Publicado',
-            'Realizado',
-          ], (v) => set(() => r['status'] = v)),
+          statusBadge(done ? 'Realizado' : publication({...r, 'items': ids})),
+          if (!done && ids.isNotEmpty && r['status'] == 'Publicado')
+            TextButton(
+              onPressed: () => set(() => r['status'] = 'Borrador'),
+              child: const Text('Volver a borrador'),
+            ),
+          if (!done && ids.isNotEmpty && r['status'] != 'Publicado')
+            const Text(
+              'Guarda los cambios y pulsa «Publicar repertorio» en la ficha.',
+            ),
           if (sharedMonday(r) != null)
             const Text(
               'Martes y domingo por la mañana comparten las canciones y la publicación de esta semana.',
             ),
           title(total({...r, 'items': ids})),
-          if (r['status'] == 'Realizado')
-            const Text('Marca solo las canciones interpretadas.'),
+          if (done) const Text('Marca solo las canciones interpretadas.'),
           if (ids.length > 1)
             const Text('Arrastra las dos líneas para ordenar las canciones.'),
           ReorderableListView.builder(
@@ -741,7 +751,7 @@ void editSet(RowData src, {bool fresh = false}) {
                 key: ValueKey(id),
                 contentPadding: EdgeInsets.zero,
                 minLeadingWidth: 22,
-                leading: r['status'] == 'Realizado'
+                leading: done
                     ? Checkbox(
                         value: played.contains(id),
                         onChanged: (v) => set(() {
@@ -779,24 +789,28 @@ void editSet(RowData src, {bool fresh = false}) {
                 say('Revisa el nombre y la hora (HH:mm).');
                 return;
               }
-              if (r['status'] == 'Realizado' &&
-                  r['date'].compareTo(today) > 0) {
-                say('La fecha aún no ha llegado.');
+              final length = int.tryParse(minutes.text.trim());
+              if (length == null || length < 1 || length > 1440) {
+                say('Indica una duración entre 1 y 1440 minutos.');
                 return;
               }
-              if (ids.isNotEmpty && r['status'] == 'Pendiente') {
-                r['status'] = 'Borrador';
+              final update = {
+                ...r,
+                'title': name.text.trim(),
+                'notes': notes.text,
+                'time': time.text,
+                'minutes': length,
+                'items': ids,
+              };
+              update['status'] = publication(update);
+              update.remove('played');
+              update.remove('confirmed');
+              if (done && finished(update, now)) {
+                if (r['status'] != 'Borrador') update['status'] = 'Realizado';
+                update['confirmed'] = true;
+                update['played'] = ids.where(played.contains).toList();
               }
-              if (await db.program([
-                {
-                  ...r,
-                  'title': name.text.trim(),
-                  'notes': notes.text,
-                  'time': time.text,
-                  'items': ids,
-                  'played': ids.where(played.contains).toList(),
-                },
-              ])) {
+              if (await db.program([update])) {
                 pop();
               }
             },

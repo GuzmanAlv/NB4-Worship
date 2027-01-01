@@ -191,7 +191,7 @@ class Store extends ChangeNotifier {
     List<RowData> deleted = const [],
   ]) async {
     if (!admin) return false;
-    final changes = plan(records, edits, deleted);
+    final changes = plan(records, edits, deleted, at: now);
     return await save(changes.put) && await save(changes.drop, remove: true);
   }
 
@@ -215,7 +215,10 @@ class Store extends ChangeNotifier {
                 id: 'schedule:${r["id"]}',
                 title: r['title'],
                 time: r['time'],
-              )..addAll({if (r['linked'] != null) 'linked': r['linked']}),
+              )..addAll({
+                if (r['linked'] != null) 'linked': r['linked'],
+                if (r['minutes'] != null) 'minutes': r['minutes'],
+              }),
         ];
         if (remove) {
           await client
@@ -294,8 +297,10 @@ class Store extends ChangeNotifier {
       all('event')
           .where(
             (r) =>
-                r['status'] == 'Realizado' &&
-                (r['played'] ?? r['items']).contains(id),
+                r['slot'] != 'Ensayo' &&
+                (r['status'] != 'Borrador' || r['confirmed'] == true) &&
+                finished(r, now) &&
+                performed(r).contains(id),
           )
           .toList()
         ..sort((a, b) => b['date'].compareTo(a['date']));
