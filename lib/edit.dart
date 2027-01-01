@@ -553,6 +553,130 @@ void newEvent({RowData? copy}) {
   );
 }
 
+Widget dragSong(int index) => ReorderableDragStartListener(
+  index: index,
+  child: MouseRegion(
+    cursor: SystemMouseCursors.grab,
+    child: Tooltip(
+      message: 'Arrastrar canción',
+      child: SizedBox.square(
+        dimension: 48,
+        child: Builder(
+          builder: (c) => Icon(Icons.drag_handle_rounded, color: accent(c)),
+        ),
+      ),
+    ),
+  ),
+);
+
+void reorderSet(RowData source) {
+  if (!db.admin) return;
+  final original = List<String>.from(source['items']);
+  final ids = [...original];
+  var saving = false;
+  push(
+    StatefulBuilder(
+      builder: (c, set) => Scaffold(
+        appBar: AppBar(title: const Text('Ordenar canciones')),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 800),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(20, 8, 20, 14),
+                    child: Text(
+                      'Arrastra cada canción desde las dos líneas para cambiar su posición.',
+                    ),
+                  ),
+                  Expanded(
+                    child: AbsorbPointer(
+                      absorbing: saving,
+                      child: ReorderableListView.builder(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        buildDefaultDragHandles: false,
+                        itemCount: ids.length,
+                        onReorderItem: (from, to) =>
+                            set(() => ids.insert(to, ids.removeAt(from))),
+                        itemBuilder: (_, i) {
+                          final song = db.records[ids[i]];
+                          return ListTile(
+                            key: ValueKey(ids[i]),
+                            contentPadding: const EdgeInsets.only(left: 8),
+                            leading: Text(
+                              '${i + 1}',
+                              style: TextStyle(
+                                color: accent(c),
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            minLeadingWidth: 24,
+                            title: Text(song?['title'] ?? 'Sin canción'),
+                            subtitle: Text(song?['artist'] ?? ''),
+                            trailing: dragSong(i),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: FilledButton(
+                      onPressed: saving
+                          ? null
+                          : () async {
+                              final latest = db.records[source['id']];
+                              if (!db.admin ||
+                                  latest == null ||
+                                  !listEquals(
+                                    original,
+                                    List<String>.from(latest['items']),
+                                  )) {
+                                say(
+                                  'El repertorio cambió. Vuelve a abrirlo antes de ordenar.',
+                                );
+                                return;
+                              }
+                              if (listEquals(original, ids)) {
+                                pop();
+                                return;
+                              }
+                              set(() => saving = true);
+                              final ok = await db.program([
+                                {
+                                  ...latest,
+                                  'items': [...ids],
+                                  if (latest['played'] != null)
+                                    'played': ids
+                                        .where(
+                                          (id) => latest['played'].contains(id),
+                                        )
+                                        .toList(),
+                                },
+                              ]);
+                              if (!c.mounted) return;
+                              if (ok) {
+                                Navigator.of(c).pop();
+                                say('Orden guardado');
+                              } else {
+                                set(() => saving = false);
+                              }
+                            },
+                      child: Text(saving ? 'Guardando…' : 'Guardar orden'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 void editSet(RowData src, {bool fresh = false}) {
   final r = RowData.from(src);
   final name = TextEditingController(text: r['title']),
@@ -603,7 +727,10 @@ void editSet(RowData src, {bool fresh = false}) {
           title(total({...r, 'items': ids})),
           if (r['status'] == 'Realizado')
             const Text('Marca solo las canciones interpretadas.'),
+          if (ids.length > 1)
+            const Text('Arrastra las dos líneas para ordenar las canciones.'),
           ReorderableListView.builder(
+            buildDefaultDragHandles: false,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: ids.length,
@@ -612,7 +739,8 @@ void editSet(RowData src, {bool fresh = false}) {
               final id = ids[i];
               return ListTile(
                 key: ValueKey(id),
-                contentPadding: const EdgeInsets.only(right: 34),
+                contentPadding: EdgeInsets.zero,
+                minLeadingWidth: 22,
                 leading: r['status'] == 'Realizado'
                     ? Checkbox(
                         value: played.contains(id),
@@ -626,9 +754,16 @@ void editSet(RowData src, {bool fresh = false}) {
                       )
                     : Text('${i + 1}'),
                 title: Text(db.records[id]?['title'] ?? 'Sin canción'),
-                trailing: IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => set(() => ids.removeAt(i)),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Quitar del repertorio',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => set(() => ids.removeAt(i)),
+                    ),
+                    if (ids.length > 1) dragSong(i),
+                  ],
                 ),
               );
             },

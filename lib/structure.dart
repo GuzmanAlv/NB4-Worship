@@ -1,14 +1,40 @@
 part of 'main.dart';
 
 // Only annotate the text. Never replace, number or merge the author's lines.
-final sectionNames = RegExp(
-  r'\b(?:introducci[oó]n|intro|verso|estrofa|pre[ -]?coro|post[ -]?coro|coro|estribillo|puente|interludio|instrumental|solo|final|coda|outro|refr[aá]n|vamp|verse|chorus|bridge)(?:[ \t]*\d+)?\b',
-  caseSensitive: false,
-);
 final _structureHighlights = RegExp(
-  sectionNames.pattern + r'|/+',
+  r'\b(?:introducci[oó]n|intro|verso|estrofa|pre[ -]?coro|post[ -]?coro|coro|estribillo|interludio|instrumental|coda|outro|refr[aá]n|vamp|verse|chorus|bridge)(?:[ \t]*\d+)?\b|/+',
   caseSensitive: false,
 );
+final _standaloneLabel = RegExp(
+  r'^[ \t/]*[\[({]?[ \t]*((?:puente|final|'
+  '$soloLabel'
+  r')(?:[ \t]*\d+)?)[ \t]*[\])}]?[ \t]*:?[ \t]*(?:[x×][ \t]*\d+)?[ \t/]*$',
+  caseSensitive: false,
+);
+Iterable<({int start, String text})> structureLabels(String raw) sync* {
+  for (final line in RegExp(r'[^\r\n]+').allMatches(raw)) {
+    final text = line[0]!;
+    final standalone = _standaloneLabel.firstMatch(text)?[1];
+    if (standalone != null) {
+      final at = text.indexOf(standalone);
+      yield* _structureHighlights
+          .allMatches(text.substring(0, at))
+          .map((m) => (start: line.start + m.start, text: m[0]!));
+      yield (start: line.start + at, text: standalone);
+      for (final m in _structureHighlights.allMatches(
+        text,
+        at + standalone.length,
+      )) {
+        yield (start: line.start + m.start, text: m[0]!);
+      }
+    } else {
+      for (final m in _structureHighlights.allMatches(text)) {
+        yield (start: line.start + m.start, text: m[0]!);
+      }
+    }
+  }
+}
+
 String sectionKey(String label) =>
     fold(label).replaceAll(RegExp(r'[ \t-]'), '');
 
@@ -33,11 +59,11 @@ TextSpan structureText(
 ) {
   final spans = <TextSpan>[];
   var start = 0;
-  for (final m in _structureHighlights.allMatches(raw)) {
+  for (final m in structureLabels(raw)) {
     if (m.start > start) {
       spans.add(TextSpan(text: raw.substring(start, m.start)));
     }
-    final label = m[0]!;
+    final label = m.text;
     spans.add(
       TextSpan(
         text: label,
@@ -50,7 +76,7 @@ TextSpan structureText(
         ),
       ),
     );
-    start = m.end;
+    start = m.start + label.length;
   }
   spans.add(TextSpan(text: raw.substring(start)));
   return TextSpan(style: style, children: spans);
@@ -104,8 +130,9 @@ Widget structureEditor(StructureController ctl) => Column(
       valueListenable: ctl,
       builder: (c, value, _) {
         final labels = <String, String>{};
-        for (final match in sectionNames.allMatches(value.text)) {
-          final name = match[0]!;
+        for (final match in structureLabels(value.text)) {
+          final name = match.text;
+          if (name.startsWith('/')) continue;
           labels.putIfAbsent(sectionKey(name), () => name);
         }
         if (labels.isEmpty) return const SizedBox.shrink();

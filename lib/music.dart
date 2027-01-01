@@ -42,6 +42,9 @@ List<(int, String)>? chordLine(String line) {
   return notes.isEmpty || opening != null ? null : notes;
 }
 
+const soloLabel =
+    r'solo(?:[ \t]+(?:instrumental|de[ \t]+(?:guitarra(?:[ \t]+(?:eléctrica|electrica|acústica|acustica))?|piano|teclado|bajo|bater[ií]a|saxof[oó]n|saxo|viol[ií]n|trompeta|flauta|percusi[oó]n)))?';
+
 String normalizeScore(String raw) {
   final lines = raw
       .replaceAll('\r\n', '\n')
@@ -51,7 +54,9 @@ String normalizeScore(String raw) {
       .replaceAll('\t', '    ')
       .split('\n');
   final heading = RegExp(
-    r'^\s*\[?(intro(?:ducción)?|coro|estribillo|refrão|pre[- ]?coro|verso|estrofa|puente|interludio|final|primeira parte|segunda parte|solo)(?:\s+\d+)?\]?:?\s*$',
+    r'^\s*\[?(intro(?:ducción)?|coro|estribillo|refrão|pre[- ]?coro|verso|estrofa|puente|interludio|final|primeira parte|segunda parte|'
+    '$soloLabel'
+    r')(?:\s+\d+)?\]?:?\s*$',
     caseSensitive: false,
   );
   final out = <String>[];

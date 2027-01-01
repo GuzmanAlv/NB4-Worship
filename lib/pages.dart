@@ -555,6 +555,12 @@ void setPage(RowData initial) => push(
         Wrap(
           spacing: 8,
           children: [
+            if (db.admin && list.length > 1)
+              ActionChip(
+                avatar: const Icon(Icons.reorder_rounded),
+                label: const Text('Ordenar canciones'),
+                onPressed: () => reorderSet(db.records[e['linked']] ?? e),
+              ),
             ActionChip(
               avatar: const Icon(Icons.download_outlined),
               label: const Text('Descargar'),
